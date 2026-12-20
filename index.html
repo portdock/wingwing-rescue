@@ -978,8 +978,9 @@ function drawHub(){attendCheck();x.fillStyle='rgba(42,29,18,.35)';x.fillRect(0,0
 
 const CATCH_V=800,CATCH_B=160,CATCH_A=4500,CATCH_K=3; // 틈 메우기: 뒤 조각이 min(CATCH_V, CATCH_B+틈 거리×CATCH_K) px/s 를 목표로 CATCH_A px/s² 로 가속해 따라붙음 (시험 40판 최대 대기 1.43초)
 const ACC=93,DEC=1860,MAG_V=4000,KB_V=279,KB_T=.2,GHOST_T=.3; // 가속 50→93, 감속 1000→1860, 자석 상한 5000→4000, 넉백 150→279px/s×연쇄(모두 ×1.86)
-// 처치 후퇴 반동(2026-12-20): 터뜨린 자리 바로 앞 조각이 유령(GHOST_T)이 끝나 틈이 열린 뒤 RC_T 초 동안 BACK_V×RC_K 로 되밀림. RC_T=RC_T0+(개수-3)×RC_TN+(연쇄-1)×RC_TC, 상한 RC_MAX. 모드①②.
-const RC_K=.3,RC_T0=.1,RC_TN=.03,RC_TC=.03,RC_MAX=.3;
+// 처치 후퇴 반동(2026-12-20, 15차 확대): 터뜨린 자리 바로 앞 조각이 유령(GHOST_T)이 끝나 틈이 열린 뒤 RC_T 초 동안 뒤로 물러남(그 조각이 든 덩어리 전체, 합쳐진 뒤에도 계속). 물러나는 거리 D=RC_D0+(개수-3)×RC_DN+(연쇄-1)×RC_DC(상한 RC_DMAX px), 시간 T=RC_T0+(개수-3)×RC_TN+(연쇄-1)×RC_TC(상한 RC_TMAX 초), 마지막 RC_EASE 초는 부드럽게 멈춤. 모드①②.
+const RC_D0=54,RC_DN=18,RC_DC=10,RC_DMAX=150,RC_T0=.4,RC_TN=.07,RC_TC=.03,RC_TMAX=.8,RC_EASE=.15;
+function rcOf(B,s,e){let r=null;for(let j=s;j<=e;j++)if(B[j].rcT>0&&!(B[j].rcW>0)&&(!r||B[j].rcT>r.rcT))r=B[j];return r} // 덩어리 안에서 반동 중인(유령 기다림 아닌) 조각 — 남은 시간이 가장 긴 것
 const C0=2.5,ACC1=260,BACK_V=330,RUSH_T=3,RUSH_K=4,MUZ=60;function rushM(){return 1+(RUSH_K-1)*Math.max(0,1-gameT/RUSH_T)} // 모드①: 시작 급행(RUSH_K배→3초에 걸쳐 1배)·뒤로 가기 속도·발사구 거리
 function curveM(f){if(f<=0)return C0;if(f<.4)return C0+(1-C0)*(f/.4);if(f<=.55)return 1;return 1+(.04-1)*((f-.55)/.45)} // 모드②: 맨 뒤 조각 앞 끝 위치(0~1)→속도 배율 (C0=2.5 → 40~55% 구간 1 → 100% 에서 .04)
 // fzp: 부채꼴 곁가지가 앞 조각을 밀지 않고 겹쳐 끼운 구슬 — 3개 매치로 안 터졌으면(그 사이 이웃이 사라짐) 그때 일반 삽입처럼 앞 조각을 한 칸 민다(안 그러면 영영 겹쳐 있음, 시드 3975339)
@@ -992,7 +993,7 @@ function pop(a,b,chain,gl){if(S.over)return; // 끝난 판에 늦게 닿는 탄�
  // (모드① 터짐 연출은 아래 m1Pop2 에서 — 콤보 갱신 뒤에 단계를 알 수 있다)
  S.combo=chain?S.combo+1:1;const gb=(gl&&gl>SP*1.4)?Math.round(gl/SP)*20:0,add=run*15+100*Math.max(0,S.combo-1)+gb;S.score+=add; // 점수: 개수×15 + 콤보 (콤보-1)×100 + 간격 보너스(틈 칸수×20)
  if(S.mode===1){S.pops+=run;S.maxCombo=Math.max(S.maxCombo,S.combo)}
- if((S.mode===1||S.mode===2)&&run>=3&&b<B.length-1){let k=a-1;while(k>=0&&B[k].gh>0)k--;if(k>=0)B[k].rcT=Math.min(RC_MAX,RC_T0+Math.max(0,run-3)*RC_TN+Math.max(0,S.combo-1)*RC_TC),B[k].rcW=GHOST_T} // 후퇴 반동 예약(뒤쪽 조각이 남아 있을 때만)
+ if((S.mode===1||S.mode===2)&&run>=3&&b<B.length-1){let k=a-1;while(k>=0&&B[k].gh>0)k--;if(k>=0){const cc=Math.max(0,S.combo-1),T=Math.min(RC_TMAX,RC_T0+Math.max(0,run-3)*RC_TN+cc*RC_TC),D=Math.min(RC_DMAX,RC_D0+Math.max(0,run-3)*RC_DN+cc*RC_DC);B[k].rcT=T;B[k].rcV=D/(T-RC_EASE/2);B[k].rcW=GHOST_T}} // 후퇴 반동 예약(뒤쪽 조각이 남아 있을 때만)
  playOnce(run>=3||chain?'crit':(Math.random()<.5?'kill_1':'kill_2'),.85,(run>=3?1:1.05+Math.random()*.1)*(S.mode===1?m1PopRate(run):1));
  if(run>=3||chain){flash=.3;shake=Math.max(shake,.12)}
  fx.push({k:'txt',x:Math.max(100,Math.min(W-100,mid[0])),y:Math.max(110,mid[1]-30),t:0,txt:(run>=2?'×'+run:'+'+add),big:run>=3||S.combo>1});
@@ -1006,8 +1007,9 @@ function pop(a,b,chain,gl){if(S.over)return; // 끝난 판에 늦게 닿는 탄�
 function mergeAt(i,sp){const B=S.balls;let e=i,s=i-1;while(e+1<B.length&&!B[e+1].gap)e++;while(s>0&&!B[s].gap)s--;
  const Fv=B[i-1].v||0,Rv=B[e].v||0,Rk=B[e].kb||0,gl=B[i].gl||0;B[i].gl=0;B[i].gap=false;if(S.mode===1)m1Merge(B,i,Rv-Fv);
  if(sp<0)for(let j=i;j<=e;j++){B[j].d+=sp;B[j].vo=(B[j].vo||0)-sp;B[j].vt=.1}
- let nv=Math.max(0,Fv),nk=Rk;if(Rv<0)nv=Rv; // 틈이 메워지면 뒤 조각 속도 대신 앞 조각 속도로(밀려 나가는 것 방지)
- if(Fv<-1&&!(Rk>0)&&!(B[i-1].rcT>0)){nv=-KB_V;nk=KB_T} // 후퇴 반동 중 합쳐질 땐 넉백을 더하지 않음(되밀림 합계가 반동 하나로만 정해지게)
+ let nv=Math.max(0,Fv),nk=Rk;if(Rv<0)nv=Rv;if(Fv<-1&&rcOf(B,s,i-1))nv=Fv; // 반동 중 합쳐지면 되밀림 속도 그대로 이어감
+  // 틈이 메워지면 뒤 조각 속도 대신 앞 조각 속도로(밀려 나가는 것 방지)
+ if(Fv<-1&&!(Rk>0)&&!rcOf(B,s,i-1)){nv=-KB_V;nk=KB_T} // 후퇴 반동 중 합쳐질 땐 넉백을 더하지 않음(되밀림 합계가 반동 하나로만 정해지게)
  for(let j=s;j<=e;j++){B[j].v=nv;B[j].kb=nk}
  const [a,z]=runAround(i);if(z-a+1>=3)pop(a,z,true,gl)}
 function chainTick(dt){chainTick0(dt);if(S.mode===1&&!S.over)m1QSync()}
@@ -1018,11 +1020,11 @@ function chainTick0(dt){const B=S.balls;
  const G=[];let s0=0;for(let i=1;i<=B.length;i++)if(i===B.length||B[i].gap){G.push([s0,i-1]);s0=i}
  let busy=B.some(b=>b.gh>0||b.gr<1);let keep=false; // keep: 같은 색 틈이 따라붙는 중(모드②) — 연쇄 콤보 수를 유지만 한다(패배 판정의 busy 와 별개)
  for(let gi=0;gi<G.length;gi++){const s=G[gi][0],e=G[gi][1],L=B[e];let v=L.v||0,kb=L.kb||0,target=0,magnet=false;
-  if(L.rcE){L.rcE=0;if(v<0&&!(S.mode===1&&S.backT>0))v=0} // 후퇴 반동이 끝나면 되밀림을 즉시 멈춤(천천히 굴러 가지 않게)
+  const rb=rcOf(B,s,e);for(let j=s;j<=e;j++)if(B[j].rcE){B[j].rcE=0;if(v<0&&!(S.mode===1&&S.backT>0))v=0} // 후퇴 반동이 끝나면 되밀림을 즉시 멈춤(천천히 굴러 가지 않게)
   if(gi<G.length-1){const N=B[e+1];const same=okb(L)&&okb(N)&&L.c===N.c;magnet=S.mode!==2&&same;if(magnet)busy=true;if(same)keep=true} // 자석: 틈 양쪽 색이 같으면 앞 조각이 뒤로 굴러 간다
   if(kb>0){kb-=dt;if(kb<=0){kb=0;v=0}}else{target=magnet?-MAG_V:((gi===G.length-1)?S.speed*(S.mode===2?curveM(Math.min(.4,B[s].d/LEN)):S.mode===1?rushM()*m1ZoneM(B[s].d):curveM(B[s].d/LEN)):0);if(S.mode===1&&!magnet){if(S.backT>0)target=-BACK_V;else if(S.slowT>0||S.iceT>0||S.stunT>0)target=0}
-   const rc=gi<G.length-1&&L.rcT>0&&!(L.rcW>0)&&!magnet&&!(S.mode===1&&(S.iceT>0||S.backT>0));if(rc)target=-BACK_V*RC_K; // 모드②: 끝 구간 감속 없음(대포는 사슬을 멈추지 못하게 일정 속도) // 맨 뒤 조각만 위치 곡선 속도로 전진, 앞 조각은 정지
-   let ac=S.mode===1?ACC1:ACC;if(!magnet&&gi>0&&!rc&&!(S.mode===1&&S.backT>0)&&!(S.mode===1&&S.iceT>0)){const gd=Math.max(0,B[G[gi-1][1]].d-SP-B[s].d);target=Math.max(target,Math.min(CATCH_V,CATCH_B+gd*CATCH_K));ac=CATCH_A}
+   const rc=!!rb&&!magnet&&!(S.mode===1&&(S.iceT>0||S.backT>0));if(rc)target=-rb.rcV*Math.min(1,rb.rcT/RC_EASE); // 모드②: 끝 구간 감속 없음(대포는 사슬을 멈추지 못하게 일정 속도) // 맨 뒤 조각만 위치 곡선 속도로 전진, 앞 조각은 정지
+   let ac=S.mode===1?ACC1:ACC;if(rc)ac=CATCH_A;if(!magnet&&gi>0&&!rc&&!(S.mode===1&&S.backT>0)&&!(S.mode===1&&S.iceT>0)){const gd=Math.max(0,B[G[gi-1][1]].d-SP-B[s].d);target=Math.max(target,Math.min(CATCH_V,CATCH_B+gd*CATCH_K));ac=CATCH_A}
    if(v<target)v=Math.min(target,v+ac*dt);else if(v>target)v=Math.max(target,v-DEC*dt)}
   let mv=v*dt;if(S.mode===2&&gi>0&&mv>0){const room=B[G[gi-1][1]].d-SP-B[s].d;if(mv>room)mv=Math.max(0,room)} // 모드②: 따라붙는 조각은 앞 조각에 닿는 자리에서 멈춤(파고든 뒤 되돌리면 보이는 겹침)
   for(let j=s;j<=e;j++){B[j].v=v;B[j].kb=kb;B[j].d+=mv}}
@@ -1071,13 +1073,13 @@ function zpts(id){
 let SX=270,SY=FY-44;
 const SHOT_SPEED=1700,SHOT_CD=.20,SHOT_FADE=.12;      // 모드①: 발사 속도 px/s·재장전·새 구슬 나타나는 시간 (조준 문서 7-7)
 const CONTACT=SP,ASSIST=8,MIN_AIM=60; // 접촉=지름(원-원), 터치 보조 8px, 조준 최소 거리
-const ZL=[[3,24,36,.38],[3,28,40,.36],[3,32,46,.34],[4,36,56,.34],[4,32,55,.38],[4,46,66,.30],[5,33,36,.32],[5,36,37,.30],[5,41,46,.22],[5,38,36,.26],[5,40,43,.21],[5,47,50,.18]]; // 모드① 장별 [색 수, 구슬 수, 속도 px/s, 앞과 같은 색 확률] (길은 zmeta: 1~12장 (장-1)%3, 4~6·10~12장은 좌우 반전). 2026-12-19 난이도 재설계(봇 클리어율 표 참고): 4~8·10~12장 쉽게(구슬 수·속도↓·같은 색 확률↑). 13~30장은 아래 zgen 이 덧붙인다
+const ZL=[[3,24,36,.38],[3,28,40,.36],[3,32,46,.34],[4,36,56,.34],[4,32,55,.38],[4,46,66,.30],[5,33,40,.32],[5,36,41,.30],[5,41,51,.22],[5,38,42,.26],[5,40,47,.21],[5,47,55,.18]]; // 모드① 장별 [색 수, 구슬 수, 속도 px/s, 앞과 같은 색 확률] (길은 zmeta: 1~12장 (장-1)%3, 4~6·10~12장은 좌우 반전). 2026-12-19 난이도 재설계(봇 클리어율 표 참고): 4~8·10~12장 쉽게(구슬 수·속도↓·같은 색 확률↑). 13~30장은 아래 zgen 이 덧붙인다
 // ---- 장 13~30 절차 생성(2026-12-19): 장 번호 하나로 길·색 수·구슬 수·속도·색 연속·특수 구슬·테마·보스가 정해진다. 위 ZL 12줄은 그대로, 아래가 ZL 에 13~30 줄을 덧붙인다 ----
 // 6장 주기: 1=소개 장(쉬운 설정에 새 요소 하나) · 2~4=평소 · 5=보스 전 · 0=보스 장(구슬 많고 특수 구슬 다수, 보스 인형 변주). 30장 = 5번째 보스.
 const ZNL=30,ZSEQ=[3,1,4,2,5,0,6,7,8],PKX={3:1,4:.95,5:.9,6:.95,7:1,8:.88}; // ZNL: 이 게임의 장 수(core 의 NLV 가 읽는다) · 13장부터 길 모양 순서 · 새 길(3~8)의 속도 보정
 const ZFOCUS={14:'bm',16:'ic',20:'bm',22:'rb',26:'ic',28:'bm'}; // «이 장은 ○○ 구슬이 자주 나와요»(한 장에 한 가지 색다름, 소개 장·보스 장 제외)
 function zboss(lv){return lv>=6&&lv%6===0}
-const ZSPD=[62,60,58,61,58,55,70,53,69,57,54,68,71,62,45,58,48,69],ZST={19:.20,24:.20,25:.20,27:.23,29:.24},ZNN={18:60,19:56,21:54,24:73,25:56,26:50,27:47,29:48,30:60}; // 13~30장: 사슬 속도(길 모양마다 쉬운 정도가 달라 장별로 맞춤 — 봇 클리어율 표 chain\난이도표_모드1_2026-12-19.md 와 같이 본다)·색 연속 확률 예외·구슬 수 예외
+const ZSPD=[71,69,73,70,67,63,80,57,79,66,62,78,82,72,52,67,55,83],ZST={19:.20,24:.20,25:.20,27:.23,29:.24},ZNN={18:60,19:56,21:54,24:73,25:56,26:50,27:47,29:48,30:60}; // 13~30장: 사슬 속도(길 모양마다 쉬운 정도가 달라 장별로 맞춤 — 봇 클리어율 표 chain\난이도표_모드1_2026-12-19.md 와 같이 본다)·색 연속 확률 예외·구슬 수 예외
 function zgen(lv){const k=lv-12,p=lv%6,boss=p===0,intro=p===1;
  const nc=intro?4:5,n=ZNN[lv]||46+Math.floor(k*.5)+(intro?-5:boss?9:0),st=ZST[lv]!==undefined?ZST[lv]:intro?.28:boss?.25:.18;
  return [nc,n,ZSPD[lv-13],st]}
