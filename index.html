@@ -194,8 +194,12 @@ cv.addEventListener('wheel',e=>{if(state!=='select')return;e.preventDefault();se
 addEventListener('keyup',e=>{keysDown[e.key]=false});addEventListener('keydown',e=>{if(e.key==='Escape'){if(e.repeat)return;if(exitAsk)exitAsk=null;else if(cfgOpen)cfgClose();else if(state==='play'&&S&&!S.over)cfgOpenNow();else navBack();return}if(cfgOpen||exitAsk)return;keysDown[e.key]=true;if(e.key.indexOf('Arrow')===0&&state==='play')e.preventDefault();if(e.repeat)return;unlockAudio();if(e.key==='s'||e.key==='S'||e.key==='c'||e.key==='C'||e.key==='Shift')swapQ();if(e.key===' '||e.key==='Enter'){if(state==='play'&&S&&S.mode===1)fireNow();else if(state==='title'){if(!flowTitlePointer(W/2,0))beginGame()}}});
 // ---------- 규칙 ----------
 function newLevel(lv,keep,opts){const r=mode===1?zumaLevel(lv,keep):cannonLevel(lv,keep,opts);pgBase();return r} // 모드① 주마(mode1_zuma.js) · 그 밖(모드②)은 mode2_cannon.js 의 cannonLevel
+// 별 기준(12/22 별 재설계): 기본은 남은 하트(3→★3, 2→★2, 1→★1). 모드② 8장~는 봇 80판에서 «하트 3개로 이긴 판» 이 6~15% 뿐(손실 평균 2.06~2.44/3)이라 3별이 사실상 없었다
+// → 한 단계 후하게(남은 하트 3·2 → ★3, 1 → ★2). 난이도·클리어율은 안 바뀌고 별 보상만 바뀐다. 모드①④는 측정 전이라 그대로.
+const STAR_EASY={2:8}; // 모드: 이 장부터 한 단계 후한 기준
+function starsFor(m,lv,hearts){const h=Math.max(1,hearts);return Math.min(3,STAR_EASY[m]&&lv>=STAR_EASY[m]?h+1:h)}
 function finish(win){if(S.over)return;S.over=true;S.win=win;gameT=0;if(S.score>best){best=S.score;lsSet('cs_best',best)}
- if(win&&S.mode<=2){S.stars=Math.min(3,Math.max(1,S.hearts));if(S.mode===1){if(S.lv>=NLV[1])runReset();else{RUN.next=S.lv+1;runSave()}}commitStars(S.mode,S.lv,S.stars);const e=at(LEN);fx.push({k:'boom',spr:'fx_coin',x:e[0],y:e[1],t:0,sz:260,life:1.1});for(let q=0;q<46;q++){const an=Math.random()*6.28,sp=120+Math.random()*320;fx.push({k:'p',x:e[0],y:e[1],vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-260,c:COL[q%5],s:q%2,t:0,life:1.6})}}
+ if(win&&S.mode<=2){S.stars=starsFor(S.mode,S.lv,S.hearts);if(S.mode===1){if(S.lv>=NLV[1])runReset();else{RUN.next=S.lv+1;runSave()}}commitStars(S.mode,S.lv,S.stars);const e=at(LEN);fx.push({k:'boom',spr:'fx_coin',x:e[0],y:e[1],t:0,sz:260,life:1.1});for(let q=0;q<46;q++){const an=Math.random()*6.28,sp=120+Math.random()*320;fx.push({k:'p',x:e[0],y:e[1],vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-260,c:COL[q%5],s:q%2,t:0,life:1.6})}}
  play(win?'cheer':'lose',1)}
 // ---------- 갱신 ----------
 function tick(dt){try{plTick(dt)}catch(e){}rotCheck();ambSync();enSync();if(S&&pgS!==S)pgBase();if(cfgOpen||exitAsk||rotOn){T+=dt;return} // (가로 «폰을 세워 주세요» 오버레이 중에도 멈춤) 설정이 열려 있으면 놀이는 멈춘다(일시정지)
@@ -2681,7 +2685,7 @@ window.__dbg={
  VIB_LOCK,VIB_FIRE,get loadHop(){return loadHop},get foxAng(){return foxAng},tapStart,tapMove,tapEnd,tapDo,tapPick,tapAngNow,TAP_PAD,lockCone,runIf,
  qOK,slotMatch,autoPick,PRC_SPD,RB_PLUS,RB_SPD,ICE_PLUS,ICE_CUT,BOMB_PLUS,HEART_PLUS,HEART_EVERY,AIM_DEG,AIM_CD,AIM_LINE,PERK_SPD,PERK_SPD_CAP,
  PERK_MAX,get RUN(){return RUN},set RUN(v){RUN=v},get PUI(){return PUI},runReset,runLoad,runSave,perkOffer,openPerk,perkChoose,perkPointer,perkTotal,
- perkSpeedMul,maxHearts,cdNow,assistDeg,iceDur,bombR,bombBonus,holdJoy,fireDir,perkRect:perkCardRect,
+ perkSpeedMul,maxHearts,starsFor,STAR_EASY,cdNow,assistDeg,iceDur,bombR,bombBonus,holdJoy,fireDir,perkRect:perkCardRect,
  skipPerk:()=>{if(state!=='perk')return false;const lv=PUI.lv;PUI.cards=[];state='play';newLevel(lv+1,true);return true},swapQ,rbColor,bombBall,iceHit,
  spKinds,spPlan,SP_ICE_T,SP_BOMB_R,SP_N,get sAng(){return sAng},get cshAmp(){return cshAmp},fireNow,aimAng,aimVec,JOY_DEAD,JOY_R,JOY_T,FIRE_R,FIRE_T,
  SWP_T,SWP_R,get CTL(){return CTL},get joy(){return joy},get fireP(){return fireP},get swapP(){return swapP},ASSIST_DEG,ASSIST_W,
