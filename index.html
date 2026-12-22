@@ -1066,7 +1066,8 @@ const ACC=93,DEC=1860,MAG_V=4000,KB_V=279,KB_T=.2,GHOST_T=.3; // 가속 50→93,
 // 처치 후퇴 반동(2026-12-20, 15차 확대): 터뜨린 자리 바로 앞 조각이 유령(GHOST_T)이 끝나 틈이 열린 뒤 RC_T 초 동안 뒤로 물러남(그 조각이 든 덩어리 전체, 합쳐진 뒤에도 계속). 물러나는 거리 D=RC_D0+(개수-3)×RC_DN+(연쇄-1)×RC_DC(상한 RC_DMAX px), 시간 T=RC_T0+(개수-3)×RC_TN+(연쇄-1)×RC_TC(상한 RC_TMAX 초), 마지막 RC_EASE 초는 부드럽게 멈춤. 모드①②.
 const RC_D0=54,RC_DN=18,RC_DC=10,RC_DMAX=150,RC_T0=.4,RC_TN=.07,RC_TC=.03,RC_TMAX=.8,RC_EASE=.15;
 function rcOf(B,s,e){let r=null;for(let j=s;j<=e;j++)if(B[j].rcT>0&&!(B[j].rcW>0)&&(!r||B[j].rcT>r.rcT))r=B[j];return r} // 덩어리 안에서 반동 중인(유령 기다림 아닌) 조각 — 남은 시간이 가장 긴 것
-const C0=2.5,ACC1=260,BACK_V=330,RUSH_T=3,RUSH_K=4,MUZ=60;function rushM(){return 1+(RUSH_K-1)*Math.max(0,1-gameT/RUSH_T)} // 모드①: 시작 급행(RUSH_K배→3초에 걸쳐 1배)·뒤로 가기 속도·발사구 거리
+const ACC1R=260; // 시작 급행(gameT<RUSH_T) 동안의 가속 — 옛 ACC1 값 그대로(원작은 시작 굴림을 따로 처리, CurveMgr.cpp:2021-2037)
+const C0=2.5,ACC1=84,BACK_V=330,RUSH_T=3,RUSH_K=4,MUZ=60;function rushM(){return 1+(RUSH_K-1)*Math.max(0,1-gameT/RUSH_T)} // 모드①: 시작 급행(RUSH_K배→3초에 걸쳐 1배)·뒤로 가기 속도·발사구 거리. ACC1 재가속(디테일패스22: 260→84 = 원작 +0.005px/틱²(CurveMgr.cpp:1442)×100틱²/s = 50px/s² ÷ 공 지름 32 × 우리 지름 54)
 function curveM(f){if(f<=0)return C0;if(f<.4)return C0+(1-C0)*(f/.4);if(f<=.55)return 1;return 1+(.04-1)*((f-.55)/.45)} // 모드②: 맨 뒤 조각 앞 끝 위치(0~1)→속도 배율 (C0=2.5 → 40~55% 구간 1 → 100% 에서 .04)
 // fzp: 부채꼴 곁가지가 앞 조각을 밀지 않고 겹쳐 끼운 구슬 — 3개 매치로 안 터졌으면(그 사이 이웃이 사라짐) 그때 일반 삽입처럼 앞 조각을 한 칸 민다(안 그러면 영영 겹쳐 있음, 시드 3975339)
 function okb(b){return !(b.gh>0)&&!(b.gr<1)} // 유령·성장 중인 구슬은 매치·자석 대상 아님
@@ -1107,9 +1108,9 @@ function chainTick0(dt){const B=S.balls;
  for(let gi=0;gi<G.length;gi++){const s=G[gi][0],e=G[gi][1],L=B[e];let v=L.v||0,kb=L.kb||0,target=0,magnet=false;
   const rb=rcOf(B,s,e);for(let j=s;j<=e;j++)if(B[j].rcE){B[j].rcE=0;if(v<0&&!(S.mode===1&&S.backT>0))v=0} // 후퇴 반동이 끝나면 되밀림을 즉시 멈춤(천천히 굴러 가지 않게)
   if(gi<G.length-1){const N=B[e+1];const same=okb(L)&&okb(N)&&L.c===N.c;magnet=S.mode!==2&&same;if(magnet)busy=true;if(same)keep=true} // 자석: 틈 양쪽 색이 같으면 앞 조각이 뒤로 굴러 간다
-  if(kb>0){kb-=dt;if(kb<=0){kb=0;v=0}}else{target=magnet?-MAG_V:((gi===G.length-1)?S.speed*(S.mode===2?m2Pace(S.lv,{d:B[s].d}).m:S.mode===1?rushM()*m1ZoneM(B[s].d):curveM(B[s].d/LEN)):0);if(S.mode===1&&!magnet){if(S.backT>0)target=-BACK_V;else if(S.slowT>0||S.iceT>0||S.stunT>0)target=0}
+  if(kb>0){kb-=dt;if(kb<=0){kb=0;v=0}}else{target=magnet?-MAG_V:((gi===G.length-1)?S.speed*(S.mode===2?m2Pace(S.lv,{d:B[s].d}).m:S.mode===1?rushM()*m1ZoneM(B[s].d)*m1HoleM(B[0].d):curveM(B[s].d/LEN)):0);if(S.mode===1&&!magnet){if(S.backT>0)target=-BACK_V;else if(S.slowT>0||S.iceT>0||S.stunT>0)target=0}
    const rc=!!rb&&!magnet&&!(S.mode===1&&(S.iceT>0||S.backT>0));if(rc)target=-rb.rcV*Math.min(1,rb.rcT/RC_EASE); // 모드②: 끝 구간 감속 없음(대포는 사슬을 멈추지 못하게 일정 속도) // 맨 뒤 조각만 위치 곡선 속도로 전진, 앞 조각은 정지
-   let ac=S.mode===1?ACC1:S.mode===2?m2Pace(S.lv,{d:B[s].d}).acc:ACC;if(rc)ac=CATCH_A;if(!magnet&&gi>0&&!rc&&!(S.mode===1&&S.backT>0)&&!(S.mode===1&&S.iceT>0)){const gd=Math.max(0,B[G[gi-1][1]].d-SP-B[s].d);target=Math.max(target,Math.min(CATCH_V,CATCH_B+gd*CATCH_K));ac=CATCH_A}
+   let ac=S.mode===1?(gameT<RUSH_T?ACC1R:ACC1):S.mode===2?m2Pace(S.lv,{d:B[s].d}).acc:ACC;if(rc)ac=CATCH_A;if(!magnet&&gi>0&&!rc&&!(S.mode===1&&S.backT>0)&&!(S.mode===1&&S.iceT>0)){const gd=Math.max(0,B[G[gi-1][1]].d-SP-B[s].d);target=Math.max(target,Math.min(CATCH_V,CATCH_B+gd*CATCH_K));ac=CATCH_A}
    if(v<target)v=Math.min(target,v+ac*dt);else if(v>target)v=Math.max(target,v-DEC*dt)}
   let mv=v*dt;if(S.mode===2&&mv<0&&gi<G.length-1){const sp2=B[e].d-SP-B[e+1].d;mv=Math.max(mv,-Math.max(0,sp2))} // 후퇴 중인 덩어리의 꼬리는 뒤 덩어리 머리에 닿는 자리에서 멈춤(프레임이 길 때 파고들어 구슬이 겹쳐 보이던 것 — 디테일18)
   if(gi>0&&mv>0){const room=B[G[gi-1][1]].d-SP-B[s].d;if(mv>room)mv=Math.max(0,room)} // 모드①②: 따라붙는 조각은 앞 조각에 닿는 자리에서 멈춤(파고든 뒤 되돌리면 보이는 겹침)
@@ -1158,6 +1159,7 @@ function zpts(id){
  return wob(resamp(roundPoly([[64,40],[64,905],[150,905],[150,185],[390,185],[390,905],[480,905],[480,150]],55),6),10,280)} // 8: 세로 지그재그(물결 완만화 2026-12-20: 안쪽 선 접힘 제거, 길이 ±3% 유지)
 let SX=270,SY=FY-44;
 const SHOT_SPEED=1700,SHOT_CD=.20,SHOT_FADE=.12;      // 모드①: 발사 속도 px/s·재장전·새 구슬 나타나는 시간 (조준 문서 7-7)
+let M1_HITNP=true; // 디테일패스22 B′ 스위치: 맞히는 탄은 사슬을 밀지 않음(false 면 옛 규칙 — 시험의 전/후 비교용)
 const CONTACT=SP,ASSIST=8,MIN_AIM=60; // 접촉=지름(원-원), 터치 보조 8px, 조준 최소 거리
 const ZL=[[3,24,36,.38],[3,28,40,.36],[3,32,46,.34],[4,36,56,.34],[4,32,55,.38],[4,46,66,.30],[5,33,40,.32],[5,36,41,.30],[5,41,51,.22],[5,38,42,.26],[5,40,47,.21],[5,47,55,.18]]; // 모드① 장별 [색 수, 구슬 수, 속도 px/s, 앞과 같은 색 확률] (길은 zmeta: 1~12장 (장-1)%3, 4~6·10~12장은 좌우 반전). 2026-12-19 난이도 재설계(봇 클리어율 표 참고): 4~8·10~12장 쉽게(구슬 수·속도↓·같은 색 확률↑). 13~30장은 아래 zgen 이 덧붙인다
 // ---- 장 13~30 절차 생성(2026-12-19): 장 번호 하나로 길·색 수·구슬 수·속도·색 연속·특수 구슬·테마·보스가 정해진다. 위 ZL 12줄은 그대로, 아래가 ZL 에 13~30 줄을 덧붙인다 ----
@@ -1179,6 +1181,10 @@ const ZHEAD0=70; // 길이 화면 맨 위(y=40, HUD 진행 바 밑)에서 시작
 // 장 번호 6칸 주기: 1=새 길 소개 · 2·4=«○○ 구슬이 자주» · 3·5=구간 장 · 0=보스(절반 깨면 인형 기절)
 const ZZ={15:[['h',.30,.48]],17:[['w',.44,.60]],21:[['h',.24,.40],['h',.54,.68]],23:[['w',.30,.44],['w',.56,.70]],27:[['h',.26,.42],['w',.56,.70]],29:[['w',.28,.42],['h',.52,.68]]},ZONE_SLOW=.55,ZONE_FAST=1.6,STUN_T=2.6,STUN_AT=.5,STUN_LV=18; // STUN_*: 보스 장(18~) 에서 구슬을 STUN_AT 비율 깨면 인형이 STUN_T 초 기절(사슬 멈춤)
 function m1ZoneM(d){const z=S.zn;if(z)for(const q of z)if(d>=q[1]&&d<=q[2])return q[0]==='h'?ZONE_SLOW:ZONE_FAST;return 1}
+// 구멍 앞 감속(디테일패스22, 원작 Zuma Deluxe CurveMgr.cpp:1404-1415 · 기본값 LevelParser.cpp:25,37,39): 머리가 구멍에서 M1_HS[0] 지름 안으로 들어오면 사슬 목표 속도가 선형으로 줄어 M1_HS[1] 지름 지점에서 1/M1_HS[2] 가 되고, 그 안쪽은 끝까지 1/M1_HS[2].
+// 원작 값: 감속 시작 = 위험 지점(끝−600) 앞 500 → 끝에서 1100 웨이포인트, 최저 = 끝에서 600, 배율 1/4 (공 지름 32 = 34.4·18.8 지름). 원작 길 25개 평균 92.7 지름 vs 우리 길 9종 평균 49.1 지름(.53배)이라 길 비율로 환산 → 18·10 지름(그대로 34 지름을 쓰면 1번 길(35 지름)은 입구부터 감속). 모드① 전용.
+const M1_HS=[18,10,2];
+function m1HoleM(d){const r=(LEN-d)/SP,a=M1_HS[0],b=M1_HS[1],f=M1_HS[2];if(r>=a)return 1;if(r<=b)return 1/f;const u=(a-r)/(a-b);return (1-u)+u/f}
 function m1ZoneDraw(){if(!S||S.mode!==1||S.over||!S.zn||!S.zn.length)return;x.save();x.translate(SHX,SHY);x.lineCap='round';x.lineJoin='round';
  for(const q of S.zn){const h=q[0]==='h',d0=q[1],d1=q[2];x.beginPath();for(let d=d0;d<=d1;d+=12){const p=at(d);d===d0?x.moveTo(p[0],p[1]):x.lineTo(p[0],p[1])}
   x.globalAlpha=h?.46:.26;x.strokeStyle=h?'#ffb02e':'#7fe0ff';x.lineWidth=h?60:56;x.stroke();x.globalAlpha=h?.5:.42;x.strokeStyle=h?'#ffe08a':'#e8fbff';x.lineWidth=h?6:4;x.setLineDash(h?[2,16]:[18,22]);x.lineDashOffset=h?0:-T*70;x.stroke();x.setLineDash([]);
@@ -1214,15 +1220,18 @@ function land(sh){if(!S||S.over)return;const h=castDir(sh.dx,sh.dy,sh.pc|0);if(!
  if(sh.fz&&(sh.grp.used||!wouldMatch(B,s.idx,s.kind,sh.c))){const pf=at(s.d);fx.push({k:'ring',x:pf[0],y:pf[1],c:COL[sh.c],t:0});if(fx.length<300)for(let m=0;m<4;m++){const an=Math.random()*6.28,sv=70+Math.random()*90;fx.push({k:'p',x:pf[0],y:pf[1],vx:Math.cos(an)*sv,vy:Math.sin(an)*sv-50,c:COL[sh.c],s:m%2,t:0})}return} // 부채꼴 곁가지: 맞는 자리가 아니면 사슬에 박히지 않고 반짝이며 사라진다
  if(sh.fz)sh.grp.used=true; // 곁가지 보너스는 한 번 쏠 때 한 발만 박힌다
  S.ins++;
- const idx=s.idx,nb={c:sh.c,d:s.d,gap:false,sc:1,gr:0,gt:.15,chk:true,ix:h.cx,iy:h.cy,v:0,kb:0};if(sh.sp==='rb'){const cc=rbColor(B,idx,s.kind);if(cc>=0)nb.c=cc;nb.rb=true}else if(sh.sp)nb.sp=sh.sp;if(sh.fz&&idx>0&&nb.d>B[idx-1].d)nb.d=B[idx-1].d;if(sh.fz&&s.kind==='mid')nb.fzp=true;B.splice(idx,0,nb);const R=B[idx+1],F=B[idx-1],grow=()=>Math.max(.08,Math.min(.3,Math.hypot(at(nb.d)[0]-h.cx,at(nb.d)[1]-h.cy)/SHOT_SPEED*5));
+ const idx=s.idx,nb={c:sh.c,d:s.d,gap:false,sc:1,gr:0,gt:.15,chk:true,ix:h.cx,iy:h.cy,v:0,kb:0};if(sh.sp==='rb'){const cc=rbColor(B,idx,s.kind);if(cc>=0)nb.c=cc;nb.rb=true}else if(sh.sp)nb.sp=sh.sp;
+ const np=s.kind==='mid'&&(sh.fz||(M1_HITNP&&(sh.sp==='bm'||nb.rb||wouldMatch(B,idx,s.kind,nb.c)))); // 디테일패스22 B′: 맞히는 탄(이 자리에서 3개가 되거나 폭탄·무지개)은 앞 조각을 밀지 않고 겹쳐 끼운다 — 안 터지면 chain_engine 의 fzp 안전장치가 그때 민다. 빗나간 탄은 고전대로 민다
+ if(np&&idx>0&&nb.d>B[idx-1].d)nb.d=B[idx-1].d;if(np)nb.fzp=true;B.splice(idx,0,nb);const R=B[idx+1],F=B[idx-1],grow=()=>Math.max(.08,Math.min(.3,Math.hypot(at(nb.d)[0]-h.cx,at(nb.d)[1]-h.cy)/SHOT_SPEED*5));
  if(s.kind==='mid'){nb.v=R.v||0;nb.kb=R.kb||0;if(idx===0&&R.gap)R.gap=false;nb.gt=grow();
-  if(!sh.fz)for(let j=idx-1;j>=0;j--){B[j].d+=SP;B[j].vo=(B[j].vo||0)-SP;B[j].vt=nb.gt;if(B[j].gap)break}} // 부채꼴 곁가지는 앞 조각을 밀지 않는다(곧바로 터지는 보너스 탄)
+  if(!np)for(let j=idx-1;j>=0;j--){B[j].d+=SP;B[j].vo=(B[j].vo||0)-SP;B[j].vt=nb.gt;if(B[j].gap)break}} // 부채꼴 곁가지·맞히는 탄은 앞 조각을 밀지 않는다(곧바로 터지는 탄)
  else if(s.kind==='gaphead'){nb.v=R.v||0;nb.kb=R.kb||0;nb.gap=true;nb.gl=R.gl||0;R.gl=0;R.gap=false;nb.gt=grow()} // 새 구슬이 뒤 조각의 새 머리: 앞 조각과의 틈은 그대로(칸 수만 줄어듦)
  else{nb.v=F.v||0;nb.kb=F.kb||0;nb.gt=grow()}
  const p=at(nb.d);fx.push({k:'ring',x:p[0],y:p[1],c:COL[sh.c],t:0});if(nb.rb&&M1_FX){nb.rbT=m1C;m1SfAdd('rb',p[0],p[1],{life:.7,c:nb.c})}if(sh.first!==false)play('kill_2',.4,.8)}
 // ---------- 모드① 고전 주마 ----------
 function zstreak(lv){return Math.max(.18,.40-.02*lv)} // 모드① 색 생성: 앞과 같은 색 확률(고전 주마 .35~.45, 장이 오를수록 더 섞임)
-function zl(lv){const r=ZL[Math.min(lv,ZL.length)-1];return {nc:r[0],n:r[1],spd:r[2]+Math.max(0,lv-ZL.length)*1.5,st:r[3]}}
+const M1_SK=[1, 1, 1, 1, 1, 1.4, 1.6, 1.8, 2.0, 2.1, 2.2, 2.3, 2.35, 2.4, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5]; // 장별 속도 배율(12/22 모드① 보정: 구멍 앞 감속·B′·얼음·재가속이 모두 쉬워지는 쪽이라 클리어율을 유지하도록 맞춤). 빈 칸 = 1
+function zl(lv){const r=ZL[Math.min(lv,ZL.length)-1],k=(window.__m1sk&&window.__m1sk[lv])||M1_SK[lv-1]||1;return {nc:r[0],n:r[1],spd:(r[2]+Math.max(0,lv-ZL.length)*1.5)*k,st:r[3]}}
 function zumaLevel(lv,keep){mode=1;const P=zl(lv),nc=P.nc,n=P.n,zm=zmeta(lv),pid=zm.pid,mir=zm.mir;setPath(pid,mir);SX=270;SY=520;
  const d0=(pid===2||pid===5||pid===8)?ZHEAD0:-20,balls=[];let prev=-1,pp=-1;for(let i=0;i<n;i++){let c;if(prev>=0&&Math.random()<(P.st===undefined?zstreak(lv):P.st))c=prev;else{do c=Math.floor(Math.random()*nc);while(c===prev)}if(c===prev&&prev===pp){do c=Math.floor(Math.random()*nc);while(c===prev)}pp=prev;prev=c;balls.push({c,d:d0-i*SP,gap:false,sc:1,v:0,kb:0,it:null})}
  const old=keep?S:null,pk=()=>balls[Math.floor(Math.random()*balls.length)].c,q=[pk(),pk()];
@@ -1544,7 +1553,7 @@ function m1AimTick(dt){
 // 소유: 모드① 에이전트(특수·연출 담당)
 
 // ---- 특수 구슬(2026-12-19, 모드① 전용): 장 2부터 «다음 공» 큐에 가끔 섞여 나옴. 장당 SP_N 회, 장이 오를수록 종류가 늘어남 ----
-const SP_MIN_LV=2,SP_N=[2,3],SP_ICE_T=2,SP_BOMB_R=2,SP_BOMB_BONUS=100,SP_AT0=[2,5],SP_GAP=[3,6]; // 장당 횟수 후보·얼음 정지 초·폭탄 반경(양옆 칸)·폭탄 보너스 점수·첫 등장 발사 번호 범위·다음 등장까지 발사 수 범위
+const SP_MIN_LV=2,SP_N=[2,3],SP_ICE_T=3,SP_BOMB_R=2,SP_BOMB_BONUS=100,SP_AT0=[2,5],SP_GAP=[3,6]; // 장당 횟수 후보·얼음 정지 초(디테일패스22: 2→3, 원작 되감기 300틱=3초 CS\CurveMgr.cpp:632)·폭탄 반경(양옆 칸)·폭탄 보너스 점수·첫 등장 발사 번호 범위·다음 등장까지 발사 수 범위
 const SP_NAME={rb:'무지개 구슬!',bm:'폭탄 구슬!',ic:'얼음 구슬!'},SP_IC={rb:'sp_star',bm:'sp_bomb',ic:'sp_ice'},SP_COL={rb:'#7a5ad0',bm:'#b05a2a',ic:'#3d8fcf'};
 function spKinds(lv){let k=lv>=7?['rb','bm','ic']:lv>=4?['rb','bm']:lv>=SP_MIN_LV?['rb']:[];if(lv>=SP_MIN_LV){if(pkl('ice')&&!k.includes('ic'))k=k.concat('ic');if(pkl('bomb')&&!k.includes('bm'))k=k.concat('bm')}return k} // 장 2~3 무지개 · 4~6 +폭탄 · 7~ +얼음 (얼음·폭탄 퍼크가 있으면 장 2부터 그 종류도 나온다)
 function spPlan(lv){const ks=spKinds(lv),pl={at:[],kind:[],n:0};if(!ks.length)return pl;const zm=zmeta(lv),n=SP_N[Math.random()<.5?0:1]+RB_PLUS*pkl('rb')+zm.spx;let a=SP_AT0[0]+Math.floor(Math.random()*(SP_AT0[1]-SP_AT0[0]+1));
@@ -2672,7 +2681,7 @@ window.__dbg={
  spKinds,spPlan,SP_ICE_T,SP_BOMB_R,SP_N,get sAng(){return sAng},get cshAmp(){return cshAmp},fireNow,aimAng,aimVec,JOY_DEAD,JOY_R,JOY_T,FIRE_R,FIRE_T,
  SWP_T,SWP_R,get CTL(){return CTL},get joy(){return joy},get fireP(){return fireP},get swapP(){return swapP},ASSIST_DEG,ASSIST_W,
  get joyHintDone(){return joyHintDone},get lastAng(){return lastAng},set lastAng(v){lastAng=v},tubeCheckStuck,tmoves,tapply,FALL_IV,FALL_BURST,
- FALL_TWO,FALL_SIM,FALL_SPD,M2_HEAD,M2_PACE,M2_ACC,M2_WAIT,M2_CH,M2_STUN_T,M2_STUN_CD,M2_BOSS_N,M2_BOSS_T,M2_END_DL,m2Pace,m2Eval,m2Resolve,m2SetPace,M2_CD,M2_FIRE,slotX:i=>dx(i),DYV:DY,fallLevel,FYV:BKY,tick,get LEN(){return LEN},get gameT(){return gameT},
+ FALL_TWO,FALL_SIM,FALL_SPD,M2_HEAD,M2_PACE,M2_ACC,M2_WAIT,M2_CH,M2_STUN_T,M2_STUN_CD,M2_BOSS_N,M2_BOSS_T,M2_END_DL,m2Pace,m2Eval,m2Resolve,m2SetPace,M2_CD,M2_FIRE,slotX:i=>dx(i),DYV:DY,fallLevel,FYV:BKY,tick,get LEN(){return LEN},get gameT(){return gameT},get M1_HITNP(){return M1_HITNP},set M1_HITNP(v){M1_HITNP=!!v},M1_HS,m1HoleM,ACC1,ACC1R,
  get reload(){return reload},tubeHint,tubeTap,solveTubes,pop,castDir,aimDir,liveCols,SP,fireAt,cannonTap,COLX,COLY,tubeLevel,get S(){return S},
  get state(){return state},navBack,histArm,get histOn(){return histOn},inputReset,appPause,get ambOn(){return ambOn},recMerge,CLK_BACK,startMode,tubePick,fallTap,at,get ammo(){return ammo},bucketX,beginGame,newLevel,pointer,draw,setMuted:m=>{muted=m},slotOf,
  slotPos,land,setPath,zumaLevel,startChapter,useItem,zpts,resamp,ZL,get SX(){return SX},get SY(){return SY},get foxAng(){return foxAng},
