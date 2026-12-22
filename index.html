@@ -653,6 +653,7 @@ function cfgClose(){cfgOpen=false;infoOpen=false;rsAsk=0;press=null;tapLock=perf
 function cfgPointer(px,py){if(infoOpen){infoPointer(px,py);return}if(rsShown()&&rsPointer(px,py))return;if(rsAsk)rsAsk=0;
  if(rsHitM(PL_ICON,px,py)){plOpenNow();return} // 기록(playlog.js)
  if(rsHitM(CFG_CB,px,py)){setCb(!cbOn);return}
+ if(STATS_URL&&rsHitM(CFG_ST,px,py)){stSet(lsGet('cs_stats')==='0');return}
  if(rsHitM(CFG_INFO,px,py)){infoOpen=true;press=null;return}
  if(rsHit(CFG_SND,px,py)){setMute(!muted);return}
  if(rsHit(CFG_BGM,px,py)){setBgm(!bgmOn);return}
@@ -670,7 +671,7 @@ function drawCfg(){x.fillStyle='rgba(30,18,10,.62)';x.fillRect(0,0,W,HT);if(info
  const sup=vibSupported(),q2=prOn(CFG_VIB);[cx,cy]=cfgCirc(CFG_VIB,sup&&vibOn);phoneIcon(cx,cy,1.9,sup&&vibOn);txt('진동',cx,CFG_VIB[1]+CFG_VIB[3]+32,22,'#fff','#8a5a2a');if(q2)x.restore();
  if(rsShown()){drawRs();if(!rsAsk)txt('처음부터',427,CFG_SND[1]+CFG_SND[3]+32,22,'#fff','#8a5a2a')}
  if(!sup){phoneIcon(150,640,.9,false);txt('이 기기는 진동이 없어요',296,648,20,'#8a4a1a')}
- btn('u_btng',CFG_OK[0],CFG_OK[1],CFG_OK[2],CFG_OK[3],state==='play'?'계속':'닫기',34,'#fff','#a8601a');drawCfgChips();plCfgIcon()}
+ if(STATS_URL)drawStIcon();btn('u_btng',CFG_OK[0],CFG_OK[1],CFG_OK[2],CFG_OK[3],state==='play'?'계속':'닫기',34,'#fff','#a8601a');drawCfgChips();plCfgIcon()}
 
 // ---- 친구 도감 화면 ----
 let dexSel=0,dexFrom='games',dexSelT=-9;const SILC={};
@@ -898,7 +899,7 @@ function drawExit(){x.fillStyle='rgba(30,18,10,.55)';x.fillRect(0,0,W,HT);const 
  const qy=prOn(EXQ_Y);let [cx,cy]=u3Circ(EXQ_Y,'u_circle_ok')||rsCircle(EXQ_Y,'#5fc46a','#fff');x.strokeStyle='#fff';x.lineWidth=8;x.beginPath();x.moveTo(cx-15,cy+1);x.lineTo(cx-4,cy+12);x.lineTo(cx+16,cy-11);x.stroke();if(qy)x.restore();
  const qn=prOn(EXQ_N);[cx,cy]=u3Circ(EXQ_N,'u_circle_no')||rsCircle(EXQ_N,'#b9a58c','#fff');x.strokeStyle='#fff';x.lineWidth=8;x.beginPath();x.moveTo(cx-11,cy-11);x.lineTo(cx+11,cy+11);x.moveTo(cx+11,cy-11);x.lineTo(cx-11,cy+11);x.stroke();if(qn)x.restore();x.restore()}
 // 설정 창 아래 줄: 왼쪽 색약 칩(눈) · 가운데 «계속/닫기» · 오른쪽 «i» 정보 칩
-const CFG_CB=[66,683,64,64],CFG_INFO=[410,683,64,64],INFO_P=[40,262,460,590],INFO_OK=[170,716,200,78];
+const CFG_ST=[238,683,64,64],CFG_CB=[66,683,64,64],CFG_INFO=[410,683,64,64],INFO_P=[40,262,460,590],INFO_OK=[170,716,200,78];
 function drawCfgChips(){
  const q1=prOn(CFG_CB);let [cx,cy]=cfgCirc(CFG_CB,cbOn);x.save();x.lineCap='round';x.lineJoin='round';x.strokeStyle=cbOn?'#fff6d8':'rgba(255,246,216,.7)';x.lineWidth=3.5;x.beginPath();x.moveTo(cx-20,cy);x.quadraticCurveTo(cx,cy-17,cx+20,cy);x.quadraticCurveTo(cx,cy+17,cx-20,cy);x.stroke();x.fillStyle=cbOn?'#fff6d8':'rgba(255,246,216,.55)';x.beginPath();x.arc(cx,cy,6,0,7);x.fill();
  if(!cbOn){x.strokeStyle='#ff8a9b';x.lineWidth=4;x.beginPath();x.moveTo(cx-18,cy-15);x.lineTo(cx+18,cy+15);x.stroke()}x.restore();if(q1)x.restore();txt('색',CFG_CB[0]+CFG_CB[2]/2,CFG_CB[1]-10,22,'#fff','#8a5a2a'); // 눈 아이콘 위 짧은 라벨(색약 보조) — 아래는 창 테두리에 닿아 위로
@@ -2691,8 +2692,11 @@ function stSend(){if(!ST||!stOn()||!Object.keys(ST.c).length)return;const body=J
  ST.c={};ST.s={};ST.ret=-1; // 보낸 만큼은 비운다(다시 돌아와 이어 놀면 그 뒤 몫만 따로 보냄 — 두 번 세지 않는다). ret<0 = 이미 보낸 재방문 일수
  try{if(!(navigator.sendBeacon&&navigator.sendBeacon(STATS_URL,new Blob([body],{type:'text/plain'}))))fetch(STATS_URL,{method:'POST',body:body,keepalive:true,mode:'no-cors'})}catch(e){}}
 function stInit(){if(ST||!stOn())return;ST={c:{},s:{},first:0,ret:stRetDays(),lastScr:'-'};stInc('ses');if(ST.ret===0)stInc('ses_new');
- const o=plAdd;plAdd=function(k,v,n){o.apply(this,arguments);try{if(k==='scr')ST.lastScr=String(v);stFeed(k,String(v))}catch(e){}};
+ const o=plAdd;plAdd=function(k,v,n){o.apply(this,arguments);try{if(k==='scr')ST.lastScr=String(v);if(stOn())stFeed(k,String(v))}catch(e){}};
  document.addEventListener('visibilitychange',()=>{try{if(document.hidden)stSend()}catch(e){}});addEventListener('pagehide',()=>{try{stSend()}catch(e){}})}
+function stSet(on){try{lsSet('cs_stats',on?'1':'0')}catch(e){}if(!on&&ST){ST.c={};ST.s={}}else if(on)stInit()} // 끄면 모아 둔 것도 버린다
+function drawStIcon(){const on=stOn(),q=prOn(CFG_ST);const [cx,cy]=cfgCirc(CFG_ST,on);x.save();x.lineCap='round';x.strokeStyle=on?'#fff6d8':'rgba(255,246,216,.6)';x.lineWidth=7;for(let i=0;i<3;i++){const h=[10,20,30][i];x.beginPath();x.moveTo(cx-17+i*17,cy+15);x.lineTo(cx-17+i*17,cy+15-h);x.stroke()}
+ if(!on){x.strokeStyle='#ff8a9b';x.lineWidth=4;x.beginPath();x.moveTo(cx-22,cy-18);x.lineTo(cx+22,cy+18);x.stroke()}x.restore();if(q)x.restore();txt('통계',CFG_ST[0]+CFG_ST[2]/2,CFG_ST[1]-10,22,'#fff','#8a5a2a')} // 막대 3개 = 통계 보내기(꺼지면 빗금). 주소가 있을 때만 그려진다
 // ==== file: src/boot.js ====
 // ==== boot.js — 시작: 메인 루프(tick→draw)·가시성 처리·시험 훅 __dbg (맨 마지막에 놓여야 모든 const 가 준비됨) ====
 // 소유: 공용(시험이 보는 이름 목록 — 이름을 바꾸거나 지우면 시험이 깨진다)
@@ -2712,7 +2716,7 @@ window.__dbg={
  LOCK_SIDE,get LOCK_CONE_DEG(){return LOCK_CONE_DEG},set LOCK_CONE_DEG(v){LOCK_CONE_DEG=v},get LK(){return LK},get tapP(){return tapP},vib,matchNow,
  VIB_LOCK,VIB_FIRE,get loadHop(){return loadHop},get foxAng(){return foxAng},tapStart,tapMove,tapEnd,tapDo,tapPick,tapAngNow,TAP_PAD,lockCone,runIf,
  qOK,slotMatch,autoPick,PRC_SPD,RB_PLUS,RB_SPD,ICE_PLUS,ICE_CUT,BOMB_PLUS,HEART_PLUS,HEART_EVERY,AIM_DEG,AIM_CD,AIM_LINE,PERK_SPD,PERK_SPD_CAP,
- PERK_MAX,get RUN(){return RUN},set RUN(v){RUN=v},get PUI(){return PUI},finish,runReset,runSoft,runLoad,runSave,perkOffer,openPerk,perkChoose,perkPointer,perkTotal,
+ PERK_MAX,get RUN(){return RUN},set RUN(v){RUN=v},get PUI(){return PUI},finish,stSet,stOn,runReset,runSoft,runLoad,runSave,perkOffer,openPerk,perkChoose,perkPointer,perkTotal,
  perkSpeedMul,maxHearts,starsFor,STAR_EASY,cdNow,assistDeg,iceDur,bombR,bombBonus,holdJoy,fireDir,perkRect:perkCardRect,
  skipPerk:()=>{if(state!=='perk')return false;const lv=PUI.lv;PUI.cards=[];state='play';newLevel(lv+1,true);return true},swapQ,rbColor,bombBall,iceHit,
  spKinds,spPlan,SP_ICE_T,SP_BOMB_R,SP_N,get sAng(){return sAng},get cshAmp(){return cshAmp},fireNow,aimAng,aimVec,JOY_DEAD,JOY_R,JOY_T,FIRE_R,FIRE_T,
