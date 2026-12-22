@@ -1066,7 +1066,7 @@ function chainTick0(dt){const B=S.balls;
  for(let i=1;i<B.length;i++)if(B[i].gap){const sp=B[i-1].d-SP-B[i].d;if(sp<=0)mergeAt(i,sp);else B[i].gl=Math.max(B[i].gl||0,sp)}
  if(!busy&&!keep)S.combo=0; // 자석·성장·유령이 모두 끝나면 연쇄 초기화
  for(const b of B)b.sc+=(1-b.sc)*Math.min(1,dt*12);
- if(B.length){const head=B[0].d;S.boss+=(head+48-S.boss)*Math.min(1,dt*6);
+ if(B.length){const head=B[0].d;{const df=head+48-S.boss;S.boss+=df*Math.min(1,dt*(df<0&&S.mode===2?2.2:6))} /* 곰: 앞으로는 그대로 따라가고, 사슬이 뒤로 물러날 때(터짐·후퇴)는 천천히 미끄러져 속도가 튀지 않게(12/22, 모양만) */
   if(head>=LEN-24&&!busy){S.hearts--;S.lost++;redFlash=.7;shake=.4;play('castle_hit',1);fx.push({k:'txt',x:270,y:380,t:0,txt:'앗!',big:true});const rm=Math.min(5,B.length);if(S.mode===1)m1GulpAdd(B,rm);for(let q=0;q<rm;q++){const p=at(B[q].d);fx.push({k:'ring',x:p[0],y:p[1],c:COL[B[q].c],t:0})}B.splice(0,rm);if(B[0])B[0].gap=false;S.beeJump=.5;if(S.hearts<=0)finish(false);else if(!B.length)finish(true)}}} // 패배: 맨 앞이 구멍에 닿고 자석·성장·유령이 없을 때(자비 규칙 5개 제거는 유지)
 
 // ---------- 색약 보조(2026-12-20): cbOn 이면 색 0~4 마다 서로 다른 모양 표식을 구슬 위(가운데 아래쪽)에 얹는다 ----------
