@@ -154,11 +154,11 @@ function goGames(){attendCheck();state='games';shots.length=0;fx.length=0;banner
 function rememberGame(m){lastGame=m;lsSet('cs_game',String(m))}
 function pickGame(m){if(!(m>=1&&m<=4))return false;mode=m;selMode=m;rememberGame(m);state='select';rsAsk=0;selSeen=false;shots.length=0;selTapT=performance.now()+90;return true}
 function lvStart(m,n,keep,o){MODES[m].start(n,keep,o);pgBase()} // 모드별 장 시작은 각 모드 파일이 registerMode 로 등록한 start(n,keep)
-function startStage(m,n){selSeen=false;mode=m;selMode=m;rememberGame(m);state='play';if(m===1){runLoad(n);newLevel(n,false)}else{runReset();lvStart(m,n,false)}}
+function startStage(m,n){selSeen=false;mode=m;selMode=m;rememberGame(m);state='play';if(m===1){runLoad(n);if(RUN.pend!=null&&RUN.next===n&&openPerk(RUN.pend))return;newLevel(n,false)}else{runSoft();lvStart(m,n,false)}}
 function startChapter(n){startStage(1,n)}
-function startMode(m){mode=m;state='play';runReset();lvStart(m,1,false)}
+function startMode(m){mode=m;state='play';if(m===1)runReset();else runSoft();lvStart(m,1,false)}
 function retryLevel(){if(mode===1)newLevel(S.lv,false);else lvStart(mode,S.lv,false,S.paceOpt?{pace:S.paceOpt}:undefined)} // M2-2: 페이싱 프로필(paceOpt)로 시작한 판은 다시 해도 같은 프로필
-function nextLevel(){if(mode===1&&flowNext())return;if(mode===1){if(!openPerk(S.lv))newLevel(S.lv+1,true);return}lvStart(mode,S.lv+1,true,S.paceOpt?{pace:S.paceOpt}:undefined)}
+function nextLevel(){if(mode===1&&flowNext())return;if(mode===1){if(!openPerk(S.lv)){RUN.pend=null;runSave();newLevel(S.lv+1,true)}return}lvStart(mode,S.lv+1,true,S.paceOpt?{pace:S.paceOpt}:undefined)}
 // ---------- 입력 ----------
 function pointer(e){if(rotOn)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*HT;unlockAudio();amb();hintTap(px,py);
  if(plOpen){plPointer(px,py);return} // 플레이 기록 보내기 화면(playlog.js)
@@ -199,7 +199,7 @@ function newLevel(lv,keep,opts){const r=mode===1?zumaLevel(lv,keep):cannonLevel(
 const STAR_EASY={2:8}; // 모드: 이 장부터 한 단계 후한 기준
 function starsFor(m,lv,hearts){const h=Math.max(1,hearts);return Math.min(3,STAR_EASY[m]&&lv>=STAR_EASY[m]?h+1:h)}
 function finish(win){if(S.over)return;S.over=true;S.win=win;gameT=0;if(S.score>best){best=S.score;lsSet('cs_best',best)}
- if(win&&S.mode<=2){S.stars=starsFor(S.mode,S.lv,S.hearts);if(S.mode===1){if(S.lv>=NLV[1])runReset();else{RUN.next=S.lv+1;runSave()}}commitStars(S.mode,S.lv,S.stars);const e=at(LEN);fx.push({k:'boom',spr:'fx_coin',x:e[0],y:e[1],t:0,sz:260,life:1.1});for(let q=0;q<46;q++){const an=Math.random()*6.28,sp=120+Math.random()*320;fx.push({k:'p',x:e[0],y:e[1],vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-260,c:COL[q%5],s:q%2,t:0,life:1.6})}}
+ if(win&&S.mode<=2){S.stars=starsFor(S.mode,S.lv,S.hearts);if(S.mode===1&&RUN.next>=0){if(S.lv>=NLV[1])runReset();else{RUN.next=S.lv+1;RUN.pend=S.lv;runSave()}}commitStars(S.mode,S.lv,S.stars);const e=at(LEN);fx.push({k:'boom',spr:'fx_coin',x:e[0],y:e[1],t:0,sz:260,life:1.1});for(let q=0;q<46;q++){const an=Math.random()*6.28,sp=120+Math.random()*320;fx.push({k:'p',x:e[0],y:e[1],vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-260,c:COL[q%5],s:q%2,t:0,life:1.6})}}
  play(win?'cheer':'lose',1)}
 // ---------- 갱신 ----------
 function tick(dt){try{plTick(dt)}catch(e){}rotCheck();ambSync();enSync();if(S&&pgS!==S)pgBase();if(cfgOpen||exitAsk||rotOn){T+=dt;return} // (가로 «폰을 세워 주세요» 오버레이 중에도 멈춤) 설정이 열려 있으면 놀이는 멈춘다(일시정지)
@@ -1634,14 +1634,15 @@ function assistDeg(){return lockCone()} // 정조준 카드: 락 원뿔을 단�
 function iceDur(){return SP_ICE_T+ICE_PLUS*pkl('ice')}
 function bombR(){return SP_BOMB_R+BOMB_PLUS*pkl('bomb')}
 function bombBonus(){return pkl('bomb')?0:SP_BOMB_BONUS}
-function runSave(){try{if(!perkTotal())lsSet('cs_run','');else lsSet('cs_run',JSON.stringify({next:RUN.next,pk:RUN.pk}))}catch(e){}}
+function runSave(){try{if(RUN.next<0)return;if(!perkTotal()&&RUN.pend==null)lsSet('cs_run','');else lsSet('cs_run',JSON.stringify({next:RUN.next,pk:RUN.pk,pend:RUN.pend==null?undefined:RUN.pend}))}catch(e){}} // 12/22 M1-2·M1-8: next<0 = 이어 가는 런이 아닌 판(오늘의 도전·예전 장·다른 모드)이라 저장을 건드리지 않음 · pend = 이긴 뒤 아직 안 고른 퍼크 카드의 장
 function runReset(){RUN={pk:{},next:0};runSave()}
+function runSoft(){RUN={pk:{},next:-1}} // 저장값은 그대로 두고 메모리만 «퍼크 없는 판» 으로(M1-2)
 function runLoad(n){let o=null;try{o=JSON.parse(lsGet('cs_run')||'null')}catch(e){}const pk={};let ok=!!(o&&typeof o==='object'&&o.next===n&&o.pk&&typeof o.pk==='object');
  if(ok)for(const p of PERKS){const v=Math.floor(+o.pk[p.id]);if(Number.isFinite(v)&&v>0)pk[p.id]=Math.min(p.max||PERK_MAX,v)}
- if(ok&&Object.keys(pk).length){RUN={pk,next:n}}else runReset()} // 저장값이 깨졌거나 이어 가는 장이 아니면 새 런(퍼크 없음)
+ if(ok&&(Object.keys(pk).length||Number.isInteger(o.pend))){RUN={pk,next:n,pend:Number.isInteger(o.pend)?o.pend:null}}else if(n>1&&o&&typeof o==='object'&&o.pk&&(Object.keys(o.pk).length||Number.isInteger(o.pend))&&!ok)runSoft();else runReset()} // 저장된 런이 있는데 다른 장(오늘의 도전·예전 장)을 시작하면 저장은 두고 이 판만 퍼크 없이(M1-2). 장 1 시작·저장 없음·깨짐은 새 런 // 저장값이 깨졌거나 이어 가는 장이 아니면 새 런(퍼크 없음)
 function perkOffer(lv){const c=PERKS.filter(p=>pkl(p.id)<(p.max||PERK_MAX)&&(p.id!=='heart'||lv%HEART_EVERY===0)).map(p=>p.id);for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}return c.slice(0,3)}
 function openPerk(lv){const c=perkOffer(lv);if(!c.length)return false;PUI={lv,cards:c,t:0,at:performance.now()};state='perk';joy=null;fireP=null;swapP=null;shots.length=0;fx.length=0;banner=null;return true}
-function perkChoose(i){if(state!=='perk'||!PUI.cards[i])return false;const id=PUI.cards[i];RUN.pk[id]=(RUN.pk[id]|0)+1;RUN.next=PUI.lv+1;runSave();PUI.cards=[];state='play';newLevel(PUI.lv+1,true);tapLock=performance.now()+450;PKPOP={id,at:performance.now()};return true}
+function perkChoose(i){if(state!=='perk'||!PUI.cards[i])return false;const id=PUI.cards[i];RUN.pk[id]=(RUN.pk[id]|0)+1;RUN.next=PUI.lv+1;RUN.pend=null;runSave();PUI.cards=[];state='play';newLevel(PUI.lv+1,true);tapLock=performance.now()+450;PKPOP={id,at:performance.now()};return true}
 function perkGlyph(id,px,py,sz){const u=sz/100,O='#fff6d8',D='#4a3020';x.save();x.translate(px,py);x.lineCap='round';x.lineJoin='round';
  const dot=(a,b,r,c)=>{x.fillStyle=c;x.beginPath();x.arc(a*u,b*u,r*u,0,7);x.fill();x.lineWidth=3.5*u;x.strokeStyle=O;x.stroke();x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.arc((a-r*.3)*u,(b-r*.35)*u,r*.28*u,0,7);x.fill()};
  if(id==='fan'){x.strokeStyle='rgba(74,48,32,.55)';x.lineWidth=3*u;x.setLineDash([5*u,6*u]);for(const a of [-.62,0,.62]){x.beginPath();x.moveTo(0,40*u);x.lineTo(Math.sin(a)*70*u,40*u-Math.cos(a)*70*u);x.stroke()}x.setLineDash([]);dot(0,44,12,'#ffb25e');for(const a of [-.62,0,.62])dot(Math.sin(a)*70,42-Math.cos(a)*70,17,'#ff8a5a')} // 부채꼴: 한 곳에서 세 발이 퍼져 나감
@@ -2684,7 +2685,7 @@ window.__dbg={
  LOCK_SIDE,get LOCK_CONE_DEG(){return LOCK_CONE_DEG},set LOCK_CONE_DEG(v){LOCK_CONE_DEG=v},get LK(){return LK},get tapP(){return tapP},vib,matchNow,
  VIB_LOCK,VIB_FIRE,get loadHop(){return loadHop},get foxAng(){return foxAng},tapStart,tapMove,tapEnd,tapDo,tapPick,tapAngNow,TAP_PAD,lockCone,runIf,
  qOK,slotMatch,autoPick,PRC_SPD,RB_PLUS,RB_SPD,ICE_PLUS,ICE_CUT,BOMB_PLUS,HEART_PLUS,HEART_EVERY,AIM_DEG,AIM_CD,AIM_LINE,PERK_SPD,PERK_SPD_CAP,
- PERK_MAX,get RUN(){return RUN},set RUN(v){RUN=v},get PUI(){return PUI},runReset,runLoad,runSave,perkOffer,openPerk,perkChoose,perkPointer,perkTotal,
+ PERK_MAX,get RUN(){return RUN},set RUN(v){RUN=v},get PUI(){return PUI},finish,runReset,runSoft,runLoad,runSave,perkOffer,openPerk,perkChoose,perkPointer,perkTotal,
  perkSpeedMul,maxHearts,starsFor,STAR_EASY,cdNow,assistDeg,iceDur,bombR,bombBonus,holdJoy,fireDir,perkRect:perkCardRect,
  skipPerk:()=>{if(state!=='perk')return false;const lv=PUI.lv;PUI.cards=[];state='play';newLevel(lv+1,true);return true},swapQ,rbColor,bombBall,iceHit,
  spKinds,spPlan,SP_ICE_T,SP_BOMB_R,SP_N,get sAng(){return sAng},get cshAmp(){return cshAmp},fireNow,aimAng,aimVec,JOY_DEAD,JOY_R,JOY_T,FIRE_R,FIRE_T,
