@@ -47,11 +47,11 @@ let LSB=null,svOpen=false;const SV_URL='https://portdock.github.io/wingwing-resc
 function lsBlocked(){if(LSB===null){try{localStorage.setItem('cs_p','1');localStorage.removeItem('cs_p');LSB=false}catch(e){LSB=true}}return LSB} // 12/21: 저장이 실제로 막힌 환경(링크 iframe) 감지 — 처음 한 번만 쓰기를 시험해 굳힌다. 허브에 «저장 안 됨» 아이콘(svDraw)
 // 디테일패스22(S1~S5·S7, 2026-12-22): 믹스 표 MIX · 곡 선택(제목·허브·m1~m4·보스·위기) · 라운드로빈 변형 SFX_VAR · 연쇄 피치 chainRate · Web Audio 루프 스위치 BGM_WA. 전부 소리만 — 게임 난수·판정 불변
 // SND_SET: 'v11' = 지금 art/snd 파일(곡 hub·play·boss, 효과음 8종). 'v12' = 듣기 페이지에서 고른 v12 를 tools\snd_pack.py 로 art/snd 에 넣은 뒤 켬(SFX_VAR 줄은 snd_pack.py 가 찍어 주는 것으로 바꿈)
-const SND_SET='v11';
-let BGM_FILE={v11:{title:'hub',hub:'hub',m1:'play',m2:'play',m3:'play',m4:'play',boss:'boss',m1_tense:'play'},v12:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'}}[SND_SET]; // 논리 곡 → 파일 bgm_<값>.mp3. 아직 파일이 없는 곡은 기존 곡으로 폴백(같은 파일이면 곡 전환 없음)
+const SND_SET='v12b'; // 'v12b' = 음악만 v12(곡 8개, 12/22 측정으로 직접 고름 — 폰 스피커 대역에 선율, 곡별 모드 전용) · 효과음·자연음은 옛 녹음 그대로(v12 효과음은 «띵똥» 합성음·얇은 소리 판정이라 안 씀)
+let BGM_FILE={v11:{title:'hub',hub:'hub',m1:'play',m2:'play',m3:'play',m4:'play',boss:'boss',m1_tense:'play'},v12:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'},v12b:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'}}[SND_SET]; // 논리 곡 → 파일 bgm_<값>.mp3. 아직 파일이 없는 곡은 기존 곡으로 폴백(같은 파일이면 곡 전환 없음)
 function bgmFile(k){return BGM_FILE[k]||BGM_FILE.hub}
 let SFX_VAR=SND_SET==='v12'?{pop_1:4,pop_3:4,pop_chain:4,cannon_fire:4,ball_insert:4,jelly_tap:4,slime_catch:4,slime_splat:4,ui_tap:4,glass_marble:3,star_get:3,heart_lost:3,boss_in:3,boss_hit:3,boss_down:3,hole_warn:2,jingle_win:2,jingle_lose:2}:{}; // S4 이름 → 변형 수(파일 <이름>_1..k.mp3). 같은 변형 연속 금지
-const MIX={bgm:.42,amb:.05,ambSolo:.22,xfade:.7,duck:{heart:[.45,.7],win:[.6,.5],lose:[.4,.9],reward:[.75,.4]},tense:[300,420,2.5]}; // S2 믹스 표 한 곳: 음악·자연음(음악 켬/끔)·곡 교차 초·덕킹[배율,유지초](사건별)·위기 음악[머리가 끝-300px 넘으면 켬, 끝-420px 아래로 물러나고 2.5초 지나면 끔]. 값은 듣기 페이지에서 고른 뒤 바꿈(문헌 기준 없음)
+const MIX={bgm:SND_SET==='v11'?.42:.3,amb:.05,ambSolo:.22,xfade:.7,duck:{heart:[.45,.7],win:[.6,.5],lose:[.4,.9],reward:[.75,.4]},tense:[300,420,2.5]}; // S2 믹스 표 한 곳: 음악·자연음(음악 켬/끔)·곡 교차 초·덕킹[배율,유지초](사건별)·위기 음악[머리가 끝-300px 넘으면 켬, 끝-420px 아래로 물러나고 2.5초 지나면 끔]. 값은 듣기 페이지에서 고른 뒤 바꿈(문헌 기준 없음)
 const DUCK_EV={castle_hit:'heart',heart_lost:'heart',cheer:'win',jingle_win:'win',lose:'lose',jingle_lose:'lose',milestone:'reward',star_get:'reward'},DUCK={};for(const n in DUCK_EV)DUCK[n]=MIX.duck[DUCK_EV[n]];
 // S1 연쇄 소리 한 곳(Zuma 원작: 콤보당 +2반음·음량 min(1,.2n+.4), 요청서 확정 4단계 상한): n=0 이 기본음 → 1·1.122·1.26·1.414·1.587
 function chainRate(n){n=Math.max(0,Math.min(4,n|0));return Math.pow(2,2*n/12)}
