@@ -33,15 +33,49 @@ function lsGet(k){try{const v=localStorage.getItem(k);return v===null&&Object.pr
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){LSM[k]=String(v)}}
 let LSB=null,svOpen=false;const SV_URL='https://portdock.github.io/wingwing-rescue/',SV_IC=[340,35,22];
 function lsBlocked(){if(LSB===null){try{localStorage.setItem('cs_p','1');localStorage.removeItem('cs_p');LSB=false}catch(e){LSB=true}}return LSB} // 12/21: 저장이 실제로 막힌 환경(링크 iframe) 감지 — 처음 한 번만 쓰기를 시험해 굳힌다. 허브에 «저장 안 됨» 아이콘(svDraw)
-const POOLN=4,SFX=['hit_1','kill_1','kill_2','crit','castle_hit','cheer','lose','milestone'],POOL={},AMBS={},BGMS={},SND={};let AMB=null,ambKey='hub',BGM=null,bgmKey='hub';
+// 디테일패스22(S1~S5·S7, 2026-12-22): 믹스 표 MIX · 곡 선택(제목·허브·m1~m4·보스·위기) · 라운드로빈 변형 SFX_VAR · 연쇄 피치 chainRate · Web Audio 루프 스위치 BGM_WA. 전부 소리만 — 게임 난수·판정 불변
+// SND_SET: 'v11' = 지금 art/snd 파일(곡 hub·play·boss, 효과음 8종). 'v12' = 듣기 페이지에서 고른 v12 를 tools\snd_pack.py 로 art/snd 에 넣은 뒤 켬(SFX_VAR 줄은 snd_pack.py 가 찍어 주는 것으로 바꿈)
+const SND_SET='v11';
+let BGM_FILE={v11:{title:'hub',hub:'hub',m1:'play',m2:'play',m3:'play',m4:'play',boss:'boss',m1_tense:'play'},v12:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'}}[SND_SET]; // 논리 곡 → 파일 bgm_<값>.mp3. 아직 파일이 없는 곡은 기존 곡으로 폴백(같은 파일이면 곡 전환 없음)
+function bgmFile(k){return BGM_FILE[k]||BGM_FILE.hub}
+let SFX_VAR=SND_SET==='v12'?{pop_1:4,pop_3:4,pop_chain:4,cannon_fire:4,ball_insert:4,jelly_tap:4,slime_catch:4,slime_splat:4,ui_tap:4,glass_marble:3,star_get:3,heart_lost:3,boss_in:3,boss_hit:3,boss_down:3,hole_warn:2,jingle_win:2,jingle_lose:2}:{}; // S4 이름 → 변형 수(파일 <이름>_1..k.mp3). 같은 변형 연속 금지
+const MIX={bgm:.42,amb:.05,ambSolo:.22,xfade:.7,duck:{heart:[.45,.7],win:[.6,.5],lose:[.4,.9],reward:[.75,.4]},tense:[300,420,2.5]}; // S2 믹스 표 한 곳: 음악·자연음(음악 켬/끔)·곡 교차 초·덕킹[배율,유지초](사건별)·위기 음악[머리가 끝-300px 넘으면 켬, 끝-420px 아래로 물러나고 2.5초 지나면 끔]. 값은 듣기 페이지에서 고른 뒤 바꿈(문헌 기준 없음)
+const DUCK_EV={castle_hit:'heart',heart_lost:'heart',cheer:'win',jingle_win:'win',lose:'lose',jingle_lose:'lose',milestone:'reward',star_get:'reward'},DUCK={};for(const n in DUCK_EV)DUCK[n]=MIX.duck[DUCK_EV[n]];
+// S1 연쇄 소리 한 곳(Zuma 원작: 콤보당 +2반음·음량 min(1,.2n+.4), 요청서 확정 4단계 상한): n=0 이 기본음 → 1·1.122·1.26·1.414·1.587
+function chainRate(n){n=Math.max(0,Math.min(4,n|0));return Math.pow(2,2*n/12)}
+function chainVol(n){n=Math.max(0,Math.min(4,n|0));return Math.min(1,.2*n+.4)}
+// S5 BGM_WA(기본 꺼짐): 켜면 BGM 만 Web Audio AudioBufferSourceNode.loop(샘플 정확 루프 — mp3 앞뒤 패딩 틈 없음). 실기에서 <audio loop> 틈이 들릴 때만 켠다. 디코드 메모리(60초 스테레오 약 21MB)를 아끼려 멈춘 곡 버퍼는 버림. fetch·디코드 실패(file:// 등)면 그 곡만 <audio> 로 폴백
+let BGM_WA=false,waCtx=null;
+class WABgm{constructor(src){this.src=src;this.loop=true;this.preload='none';this._v=1;this._off=0;this._ab=null;this._ld=null;this._buf=null;this._sn=null;this._t0=0;this._ls=[];this._want=false;this._fb=null;this._gn=null}
+ _ctx(){if(!waCtx){const C=window.AudioContext||window.webkitAudioContext;waCtx=new C()}return waCtx}
+ get volume(){return this._v}set volume(v){this._v=v;if(this._fb){this._fb.volume=v;return}try{if(this._gn)this._gn.gain.value=v}catch(e){}}
+ get paused(){return this._fb?this._fb.paused:!this._sn&&!this._want}get ended(){return false}
+ get currentTime(){if(this._fb)return this._fb.currentTime;if(this._sn&&this._buf)return(this._off+(waCtx.currentTime-this._t0))%this._buf.duration;return this._off}
+ set currentTime(t){if(this._fb){this._fb.currentTime=t;return}const on=!!this._sn;if(on)this._stop();this._off=Math.max(0,+t||0);if(on)this._start()}
+ addEventListener(t,f){if(t==='pause')this._ls.push(f);if(this._fb)this._fb.addEventListener(t,f)}
+ load(){if(this._fb)return this._fb.load();if(!this._ld)this._ld=fetch(this.src).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}).then(b=>{this._ab=b});return this._ld}
+ _fall(){if(this._fb)return;const a=new Audio(this.src);a.loop=true;a.volume=this._v;a.preload='auto';for(const f of this._ls)a.addEventListener('pause',f);try{a.currentTime=this._off}catch(e){}this._fb=a}
+ play(){if(this._fb)return this._fb.play();this._want=true;let c;try{c=this._ctx();if(!this._gn){this._gn=c.createGain();this._gn.connect(c.destination)}this._gn.gain.value=this._v;if(c.state==='suspended'&&c.resume)c.resume()}catch(e){this._fall();return this._fb.play()}
+  if(this._buf){if(!this._sn)this._start();return Promise.resolve()}
+  return this.load().then(()=>this._buf||c.decodeAudioData(this._ab.slice(0))).then(b=>{this._buf=b;if(this._want&&!this._sn)this._start()}).catch(()=>{this._fall();if(this._want)return this._fb.play()})}
+ _start(){const c=waCtx,s=c.createBufferSource();s.buffer=this._buf;s.loop=true;s.connect(this._gn);this._off%=this._buf.duration;s.start(0,this._off);this._t0=c.currentTime;this._sn=s}
+ _stop(){const s=this._sn;if(!s)return;this._off=(this._off+(waCtx.currentTime-this._t0))%this._buf.duration;this._sn=null;try{s.stop();s.disconnect()}catch(e){}}
+ pause(){if(this._fb)return this._fb.pause();const was=!!this._sn||this._want;this._want=false;this._stop();this._buf=null;if(was)for(const f of this._ls)try{f()}catch(e){}}}
+// S4 풀 계획(순수 함수 — 시험이 v12 전체 목록으로 상한을 확인): 변형 없는 소리 4개, 변형 1개뿐이면 그 파일 4개, 변형 2개 이상이면 변형마다 1개(라운드로빈이 겹침을 나눠 가짐). 합이 max 를 넘으면 ① 변형 없는 옛 소리를 2개로 ② 변형이 가장 많은 소리부터 변형을 하나씩 줄임(2개까지)
+const POOLN=4,SFX_AUD_MAX=60;
+function sfxPlan(base,vr,max){const v={};for(const n in vr)if(vr[n]>0)v[n]=vr[n]|0;let bn=POOLN;const sum=()=>base.filter(n=>!(n in v)).length*bn+Object.keys(v).reduce((a,n)=>a+(v[n]>1?v[n]:POOLN),0);
+ if(sum()>max)bn=2;while(sum()>max){let b=null;for(const n in v)if(v[n]>2&&(!b||v[n]>v[b]))b=n;if(!b)break;v[b]--}
+ const files={};for(const n of base)if(!(n in v))files[n]=bn;for(const n in v){if(v[n]>1)for(let i=1;i<=v[n];i++)files[n+'_'+i]=1;else files[n+'_1']=POOLN}return{files,vars:v,total:Object.values(files).reduce((a,b)=>a+b,0)}}
+const SFX_BASE=['hit_1','kill_1','kill_2','crit','castle_hit','cheer','lose','milestone'],POOL={},AMBS={},BGMS={},SND={},SFXV={},sfxLastV={};let AMB=null,ambKey='hub',BGM=null,bgmKey='hub';
 function ambGet(k){let a=AMBS[k];if(!a){a=new Audio(SN+'amb_'+k+'.mp3');a.preload=k==='hub'?'auto':'none';a.loop=true;a.addEventListener('pause',()=>{if(a===AMB)ambOn=false});AMBS[k]=a}return a}
-function bgmGet(k){let a=BGMS[k];if(!a){a=new Audio(SN+'bgm_'+k+'.mp3');a.preload=k==='hub'?'auto':'none';a.loop=true;a.addEventListener('pause',()=>{if(a===BGM)bgmPlayOn=false});BGMS[k]=a}return a}
-AMB=ambGet('hub');BGM=bgmGet('hub'); // 배경 소리(자연음) + 배경 음악(BGM v8): 장면별로 전환, 한 번에 하나씩 재생
-SFX.forEach(n=>{POOL[n]=[];for(let i=0;i<POOLN;i++){const a=new Audio(SN+n+'.mp3');a.preload=i?'none':'auto';POOL[n].push(a)}});
+function bgmGet(f){let a=BGMS[f];if(!a){const u=SN+'bgm_'+f+'.mp3';a=BGM_WA&&(window.AudioContext||window.webkitAudioContext)&&window.fetch?new WABgm(u):new Audio(u);a.preload=f===bgmFile('hub')?'auto':'none';a.loop=true;a.addEventListener('pause',()=>{if(a===BGM)bgmPlayOn=false});BGMS[f]=a}return a} // f = 파일 이름(bgmFile 로 바꾼 것)
+AMB=ambGet('hub');BGM=bgmGet(bgmFile('hub')); // 배경 소리(자연음) + 배경 음악: 장면별로 전환, 한 번에 하나씩 재생
+{const pl=sfxPlan(SFX_BASE.filter(n=>!(n in SFX_VAR)),SFX_VAR,SFX_AUD_MAX);Object.assign(SFXV,pl.vars);for(const f in pl.files){POOL[f]=[];for(let i=0;i<pl.files[f];i++){const a=new Audio(SN+f+'.mp3');a.preload=i?'none':'auto';POOL[f].push(a)}}}
+function sfxFile(n){const k=SFXV[n];if(!k)return n;if(k===1)return n+'_1';sfxJ=(Math.imul(sfxJ,1664525)+1013904223)>>>0;const l=sfxLastV[n];let i=Math.floor(sfxJ/4294967296*(l===undefined?k:k-1));if(l!==undefined&&i>=l)i++;sfxLastV[n]=i;return n+'_'+(i+1)} // 라운드로빈: 자체 난수(sfxJ)로 고르되 바로 앞 변형은 빼고 — Math.random 안 씀
 let muted=lsGet('cs_mute')==='1',bgmOn=lsGet('cs_bgm')!=='0',audioUnlocked=false;
 // 효과음 규칙(디테일패스18 — 측정표 t57_snd.json·t_57_audio.py): ① SFX_TRIM = 파일 자체가 작은 소리의 음량 보정(hit_1 피크 -22dB·kill_2 -13dB 는 BGM 피크 -17dB 밑에 묻혔다) ② 같은 소리는 SFX_GAP 안에 또 오면 버림(연쇄 때 초당 수십 번 겹침 방지) ③ 동시에 SFX_MAXC 개 넘게 울리는 중이면 작은 소리(.5 미만)는 버림 ④ 반복 피로: SFX_JIT 만큼 재생 속도 ±변주(rate 가 정확히 1 인 호출만 — 음계(별 도장·콤보)는 그대로, kill_1 은 별 도장 음계라 제외; 자체 난수 — Math.random 을 쓰지 않아 게임 난수열 불변) + preservesPitch=false(안 끄면 rate 는 «빠르기»만 바뀌고 음높이는 그대로라 STAR_RATE·콤보 음계가 소용없었다) ⑤ 큰 소리(castle_hit·cheer·lose·milestone)는 BGM 을 잠깐 낮춤(DUCK)
-const SFX_TRIM={hit_1:3.4,kill_2:2.4},SFX_JIT={hit_1:.05,kill_2:.04,crit:.04},SFX_GAP=40,SFX_MAXC=8,DUCK={castle_hit:[.45,.7],cheer:[.6,.5],lose:[.4,.9],milestone:[.75,.4]},sfxLast={};let sfxJ=20261221,duckLvl=1,duckUntil=0,duckF=1;
-function play(n,v=1,rate=1){if(muted)return;try{const P=POOL[n];if(!P)return;const now=performance.now(),lt=sfxLast[n];if(lt!==undefined&&now-lt<SFX_GAP)return;
+const SFX_TRIM={hit_1:3.4,kill_2:2.4},SFX_JIT={hit_1:.05,kill_2:.04,crit:.04},SFX_GAP=40,SFX_MAXC=8,sfxLast={};let sfxJ=20261221,duckLvl=1,duckUntil=0,duckF=1;
+function play(n,v=1,rate=1){if(muted)return;try{const now=performance.now(),lt=sfxLast[n];if(lt!==undefined&&now-lt<SFX_GAP)return;const P=POOL[sfxFile(n)];if(!P)return;
  let a=null;for(const e of P)if(!e._u&&(e.paused||e.ended)){a=e;break}
  if(!a)for(const e of P)if(!e._u&&(!a||e.currentTime>a.currentTime))a=e; // 다 쓰는 중이면 가장 오래 재생된 것을 처음부터
  if(!a)return;const v0=v;v=Math.min(1,Math.max(0,v*(SFX_TRIM[n]||1)));
@@ -52,18 +86,21 @@ function play(n,v=1,rate=1){if(muted)return;try{const P=POOL[n];if(!P)return;con
 function duckStep(){const now=performance.now();const f=now<duckUntil?duckLvl:Math.min(1,duckLvl+(now-duckUntil)/400*(1-duckLvl));if(f===duckF)return;duckF=f;if(bgmPlayOn&&BGM)try{BGM.volume=bgmVol()}catch(e){}} // BGM 덕킹: 큰 소리 직후 낮췄다가 .4초에 걸쳐 복귀
 function unlockAudio(){if(audioUnlocked)return;audioUnlocked=true;try{for(const n in POOL)for(const a of POOL[n]){a._u=true;a.muted=true;const done=()=>{try{a.pause();a.currentTime=0}catch(e){}a.muted=false;a._u=false};let r;try{r=a.play()}catch(e){done();continue}if(r&&r.then)r.then(done,()=>{done();audioUnlocked=false});else done()}}catch(e){}}
 let ambOn=false,ambEver=false,bgmPlayOn=false;
-function ambVol(){return muted?0:(bgmOn?.05:.22)} // 12/22: 배경 바람·풀 소리가 음악보다 크게 들린다는 지적(BGM 에너지가 800Hz 아래에 99%라 폰 스피커에선 거의 안 들림) → 음악이 있을 땐 자연음을 .12→.05
-let bgmRamp=1;function bgmVol(){return(muted||!bgmOn)?0:.42*duckF*bgmRamp} // 음악 .24→.42(폰 스피커에서 들리게), 곡이 바뀔 땐 bgmRamp 로 부드럽게
-let bgmWarm=0;function amb(){ambEver=true;if(!bgmWarm){bgmWarm=1;setTimeout(()=>{try{const q=bgmGet('play');if(q.preload!=='auto'){q.preload='auto';q.load()}}catch(e){}},2500)} // 놀이 음악(840KB)을 첫 입력 2.5초 뒤 미리 받아 첫 판 시작 때 끊김·지연이 없게
+function ambVol(){return muted?0:(bgmOn?MIX.amb:MIX.ambSolo)} // 12/22: 배경 바람·풀 소리가 음악보다 크게 들린다는 지적(BGM 에너지가 800Hz 아래에 99%라 폰 스피커에선 거의 안 들림) → 음악이 있을 땐 자연음을 .12→.05
+let bgmRamp=1;function bgmVol(){return(muted||!bgmOn)?0:MIX.bgm*duckF*bgmRamp} // 음악 .24→.42(폰 스피커에서 들리게), 곡이 바뀔 땐 bgmRamp 로 부드럽게
+function bgmPre(f){try{const q=bgmGet(f);if(q.preload!=='auto'){q.preload='auto';q.load()}}catch(e){}} // 곡 미리 받기(한 번만)
+let bgmWarm=0;function amb(){ambEver=true;if(!bgmWarm){bgmWarm=1;setTimeout(()=>{try{bgmPre(bgmFile('m'+(lastGame||1)))}catch(e){}},2500)} // 놀이 음악(840KB)을 첫 입력 2.5초 뒤 미리 받아 첫 판 시작 때 끊김·지연이 없게
  if(!ambOn&&!document.hidden&&state!=='md'&&!muted){ambOn=true;try{AMB.loop=true;AMB.volume=ambVol();const r=AMB.play();if(r&&r.catch)r.catch(()=>{ambOn=false})}catch(e){ambOn=false}}bgmStart()}
 function bgmStart(){if(!ambEver||bgmPlayOn||document.hidden||state==='md'||muted||!bgmOn)return;bgmPlayOn=true;try{BGM.loop=true;BGM.volume=bgmVol();const r=BGM.play();if(r&&r.catch)r.catch(()=>{bgmPlayOn=false})}catch(e){bgmPlayOn=false}}
 // 숨김·전화 수신 등으로 브라우저가 멈추면 «켜져 있다» 표시도 내려(ambGet/bgmGet 안 pause 리스너), 복귀·다음 입력 때 한 번만 다시 시작(중복 재생 없음)
 const AMB_BG={'bg_1.jpg':'meadow','bg_2.jpg':'autumn','bg_3.jpg':'snow','bg_4.jpg':'volcano','bg_5.jpg':'castle','bgc_13.jpg':'water','bgc_15.jpg':'plain','bgc_16.jpg':'night','bgc_17.jpg':'plain','bgc_18.jpg':'hub','bgc_19.jpg':'hub','bgc_20.jpg':'bamboo'};
 function wantAmb(){if(state!=='play'||!S)return 'hub';if(isBoss(S.mode,S.lv))return 'boss';try{const t=THEMES[themeFor(S.mode,S.lv)];return AMB_BG[t&&t.bg]||'hub'}catch(e){return 'hub'}}
-function wantBgm(){if(state!=='play'||!S)return 'hub';return isBoss(S.mode,S.lv)?'boss':'play'}
-function ambSync(){duckStep();if(!ambEver)return;const w=wantAmb();if(w!==ambKey){const old=AMB;ambKey=w;AMB=ambGet(w);try{old.pause()}catch(e){}ambOn=false;AMB.volume=ambVol();try{AMB.currentTime=0}catch(e){}if(!muted)amb()}
- const wb=wantBgm();if(wb!==bgmKey){const oldB=BGM;bgmKey=wb;BGM=bgmGet(wb);bgmPlayOn=false;bgmXfade(oldB,BGM)}}
-function bgmXfade(oldB,newB){let t=0;const v0=oldB.volume;bgmRamp=0;try{newB.currentTime=0}catch(e){}bgmStart();if(!bgmPlayOn){try{oldB.pause()}catch(e){}bgmRamp=1;return}const iv=setInterval(()=>{t+=50;const k=Math.min(1,t/700);bgmRamp=k;try{newB.volume=bgmVol();oldB.volume=Math.max(0,v0*(1-k))}catch(e){}if(k>=1){clearInterval(iv);try{oldB.pause()}catch(e){}}},50)} // 곡이 바뀔 때(허브↔놀이↔보스) 끊지 않고 .7초 동안 부드럽게 교차
+let m1Tense=false,m1TenseT=0;
+function tenseStep(){if(!(state==='play'&&S&&S.mode===1&&!S.over&&S.balls&&S.balls.length)){m1Tense=false;return}const d=S.balls[0].d;if(!m1Tense){if(d>LEN-MIX.tense[0]){m1Tense=true;m1TenseT=T}}else if(d<LEN-MIX.tense[1]&&T-m1TenseT>=MIX.tense[2])m1Tense=false} // S7 모드① 위기: 머리가 구멍 300px 안이면 켜고, 420px 밖으로 물러나고 2.5초 지나야 끔(오락가락 방지). 읽기만 — 게임 상태 불변
+function wantBgm(){if(state==='title')return 'title';if(state!=='play'||!S)return 'hub';if(isBoss(S.mode,S.lv))return 'boss';if(S.mode===1&&m1Tense)return 'm1_tense';return S.mode>=1&&S.mode<=4?'m'+S.mode:'hub'} // 논리 곡 이름(파일은 bgmFile)
+function ambSync(){duckStep();tenseStep();if(state==='select'&&ambEver)bgmPre(bgmFile('m'+selMode));if(!ambEver)return;const w=wantAmb();if(w!==ambKey){const old=AMB;ambKey=w;AMB=ambGet(w);try{old.pause()}catch(e){}ambOn=false;AMB.volume=ambVol();try{AMB.currentTime=0}catch(e){}if(!muted)amb()}
+ const wb=wantBgm();if(wb!==bgmKey){const ok=bgmKey;bgmKey=wb;const nf=bgmFile(wb);if(BGMS[nf]===BGM)return;const oldB=BGM;BGM=bgmGet(nf);bgmPlayOn=false;bgmXfade(oldB,BGM,ok==='m1_tense'&&wb==='m1')}}
+function bgmXfade(oldB,newB,keep){let t=0;const v0=oldB.volume;bgmRamp=0;if(!keep)try{newB.currentTime=0}catch(e){}bgmStart();if(!bgmPlayOn){try{oldB.pause()}catch(e){}bgmRamp=1;return}const ms=MIX.xfade*1000,iv=setInterval(()=>{t+=50;const k=Math.min(1,t/ms);bgmRamp=Math.sin(k*Math.PI/2);try{newB.volume=bgmVol();oldB.volume=Math.max(0,v0*Math.cos(k*Math.PI/2))}catch(e){}if(k>=1){clearInterval(iv);try{oldB.pause()}catch(e){}}},50)} // 곡이 바뀔 때 끊지 않고 MIX.xfade 초 동안 등파워(sin/cos) 교차. keep: 위기곡→본곡 복귀는 처음으로 되감지 않고 멈춘 자리에서 이어서(S7)
 function setMute(m){muted=m;lsSet('cs_mute',m?'1':'0');for(const k in AMBS){AMBS[k].volume=ambVol();if(m)try{AMBS[k].pause()}catch(e){}}for(const k in BGMS){BGMS[k].volume=bgmVol();if(m)try{BGMS[k].pause()}catch(e){}}if(!m&&ambEver)amb()}
 function setBgm(b){bgmOn=!!b;lsSet('cs_bgm',bgmOn?'1':'0');for(const k in AMBS)AMBS[k].volume=ambVol();for(const k in BGMS){BGMS[k].volume=bgmVol();if(!bgmOn)try{BGMS[k].pause()}catch(e){}}if(bgmOn&&!muted&&ambEver)bgmStart()}
 // 진동(2026-12-19): 설정 cs_vib(기본 켜짐). 모든 진동은 haptic(pattern) 으로만 — 꺼져 있거나 기기가 navigator.vibrate 를 지원하지 않으면 아무 일도 없다. 지원 안 하는 기기(iOS 사파리 등)에는 버튼도 그리지 않는다
@@ -1032,9 +1069,9 @@ function pop(a,b,chain,gl){if(S.over)return; // 끝난 판에 늦게 닿는 탄�
  if(run>=3||chain){flash=.3;shake=Math.max(shake,.12)}
  fx.push({k:'txt',x:Math.max(100,Math.min(W-100,mid[0])),y:Math.max(110,mid[1]-30),t:0,txt:(run>=2?'×'+run:'+'+add),big:run>=3||S.combo>1});
  if(gb)fx.push({k:'txt',x:Math.max(150,Math.min(W-150,mid[0]+40)),y:Math.max(130,mid[1]-100),t:0,txt:'간격 보너스 +'+gb,big:false,col:'#b6f08f',st:'#3a6a2a'});
- if(S.combo>=3&&S.mode===1)vib(VIB_CHAIN);if(S.combo>=2){cheerT=.9;cshake=.15;cshAmp=Math.min(3,1+(S.combo-2)*.5);const z=Math.min(1.7,1+(S.combo-2)*.18);if(S.mode!==1)fx.push({k:'txt',x:W/2,y:300,t:0,txt:'콤보 x'+S.combo+'!',ic:'crit',ic2:S.combo>=3?'cstar':null,z,big:true,col:'#ffe36e',st:'#8a5a2a'});if(S.combo>=3)play('milestone',.45,1+Math.min(.5,S.combo*.06))} // 연쇄: 화면 흔들림 ±1→3px(.15초)·큰 숫자 팝업(크기 ×1→1.7)·콤보 3부터 별 아이콘 양쪽+소리 한 겹 더
+ if(S.combo>=3&&S.mode===1)vib(VIB_CHAIN);if(S.combo>=2){cheerT=.9;cshake=.15;cshAmp=Math.min(3,1+(S.combo-2)*.5);const z=Math.min(1.7,1+(S.combo-2)*.18);if(S.mode!==1)fx.push({k:'txt',x:W/2,y:300,t:0,txt:'콤보 x'+S.combo+'!',ic:'crit',ic2:S.combo>=3?'cstar':null,z,big:true,col:'#ffe36e',st:'#8a5a2a'});if(S.combo>=3)play('milestone',.6*chainVol(S.combo-2),chainRate(S.combo-2))} // 연쇄: 화면 흔들림 ±1→3px(.15초)·큰 숫자 팝업(크기 ×1→1.7)·콤보 3부터 별 아이콘 양쪽+소리 한 겹 더
  if(S.mode===1)m1Pop2(a,b,run,fx0);haptic(15) // 진동은 음소거와 무관
- S.boss+=-22;S.beeJump=.3;
+ if(S.mode!==2)S.boss+=-22;S.beeJump=.3; // 모드②의 곰은 자기 걸음(m2BossStep) — 터질 때 뒤로 튀지 않음
  if(S.mode===1){for(const [t,p,j] of its)useItem(t,p,j);dropItem(run,chain,mid)}
  if(B.every(q=>q.gh>0))finish(true)}
 // 틈이 닫혀 맞닿음: 앞 조각이 되감기던 중이면 뒤 조각이 -279px/s 로 0.2초 넉백(연쇄 배수 폐지: 넉백이 겹쳐 틈이 300px 벌어지던 원인), 맞닿은 자리에서 바로 3개 검사(연쇄)
@@ -1066,7 +1103,7 @@ function chainTick0(dt){const B=S.balls;
  for(let i=1;i<B.length;i++)if(B[i].gap){const sp=B[i-1].d-SP-B[i].d;if(sp<=0)mergeAt(i,sp);else B[i].gl=Math.max(B[i].gl||0,sp)}
  if(!busy&&!keep)S.combo=0; // 자석·성장·유령이 모두 끝나면 연쇄 초기화
  for(const b of B)b.sc+=(1-b.sc)*Math.min(1,dt*12);
- if(B.length){const head=B[0].d;{const df=head+48-S.boss;S.boss+=df*Math.min(1,dt*(df<0&&S.mode===2?2.2:6))} /* 곰: 앞으로는 그대로 따라가고, 사슬이 뒤로 물러날 때(터짐·후퇴)는 천천히 미끄러져 속도가 튀지 않게(12/22, 모양만) */
+ if(B.length){const head=B[0].d;if(S.mode===2)m2BossStep(head,dt);else{const df=head+48-S.boss;S.boss+=df*Math.min(1,dt*6)} /* 곰: 모드①은 머리+48 을 따라감, 모드②는 자기 걸음(mode2_cannon.js m2BossStep — 그림만) */
   if(head>=LEN-24&&!busy){S.hearts--;S.lost++;redFlash=.7;shake=.4;play('castle_hit',1);fx.push({k:'txt',x:270,y:380,t:0,txt:'앗!',big:true});const rm=Math.min(5,B.length);if(S.mode===1)m1GulpAdd(B,rm);for(let q=0;q<rm;q++){const p=at(B[q].d);fx.push({k:'ring',x:p[0],y:p[1],c:COL[B[q].c],t:0})}B.splice(0,rm);if(B[0])B[0].gap=false;S.beeJump=.5;if(S.hearts<=0)finish(false);else if(!B.length)finish(true)}}} // 패배: 맨 앞이 구멍에 닿고 자석·성장·유령이 없을 때(자비 규칙 5개 제거는 유지)
 
 // ---------- 색약 보조(2026-12-20): cbOn 이면 색 0~4 마다 서로 다른 모양 표식을 구슬 위(가운데 아래쪽)에 얹는다 ----------
@@ -1199,7 +1236,7 @@ const M1_SLOW_K=.35,M1_SLOW_T=.3,M1_ZOOM_T=.28,M1_FIN_GAP=.04; // 구했다 슬�
 let m1St=[],m1Fin=[],m1Ban=null,m1Res=null,m1Bee=null,m1SlowT=0,m1ZA=0,m1ZT=0,m1ZS='',M1_BEEREAL=null;
 const M1_BLANK=new Image();M1_BLANK.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; // 투명 1px — 윙윙이 점프를 직접 그리는 동안 core 가 그리는 윙윙이를 가린다
 function m1Tier(cb,run){let t=0;for(let i=1;i<M1_CB.length;i++)if(cb>=M1_CB[i])t=i;if(run>=7)t=Math.max(t,2);else if(run>=5)t=Math.max(t,1);return t}
-function m1PopRate(run){const i=Math.min(M1_ST.length-1,Math.max(0,S.combo-1));return Math.pow(2,(M1_ST[i]+(run>=7?4:run>=5?2:0))/12)}
+function m1PopRate(run){return chainRate(S.combo-1)} // 디테일패스22 S1: 콤보마다 +2반음·4단계 상한(core chainRate). 옛 M1_ST 음계·긴 연쇄 보너스는 안 씀
 function m1Burst(px,py,n,sz,spd){if(m1St.length>90)return;for(let q=0;q<n;q++){const an=-Math.PI/2+(q-(n-1)/2)*(2.2/Math.max(1,n-1))+(m1R()-.5)*.5,sp=(spd||170)*(.7+m1R()*.6);m1St.push({k:'s',x:px,y:py,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-70,r:m1R()*6.28,vr:(m1R()-.5)*8,sz:sz*(.8+m1R()*.4),t:0,life:.85})}} // 별 조각이 위로 튀어 오른다(크기는 단계가 정함)
 function m1Zoom(a){if(a<=0)return;const u=m1ZT/M1_ZOOM_T;m1ZA=Math.max(m1ZA*u*u,a);m1ZT=M1_ZOOM_T} // 줌 펀치: 바로 커졌다가 .28초에 걸쳐 돌아온다
 function m1ZoomApply(dt){let s=1;if(m1ZT>0){m1ZT=Math.max(0,m1ZT-dt);const u=m1ZT/M1_ZOOM_T;s=1+m1ZA*u*u}else m1ZA=0;if(!(S&&S.mode===1&&state==='play'))s=1;const v=s>1.0003?'scale('+s.toFixed(4)+')':'';if(v!==m1ZS){m1ZS=v;try{cv.style.transform=v}catch(e){}}}
@@ -1682,12 +1719,12 @@ function m2Intro(lv){if(m2Boss)return '곰 인형 보스가 쫓아와요!';if(lv
 function m2i(a,lv){return Math.min(lv,a.length)-1}
 function streakOf(lv){return M2_STK[m2i(M2_STK,lv)]}
 function spdOf(lv){return SPD0*(1+Math.min(SPD_CAP,SPD_UP*(lv-1)))}                                      // 모드②: 사슬 속도 = 기준 SPD0 에서 장당 +4%, 상한 +40%
-function cannonLevel(lv,keep,opts){m2Turn=M2_TURN[m2i(M2_TURN,lv)];m2Path=M2_PATH[m2i(M2_PATH,lv)];m2Mir=M2_MIR[m2i(M2_MIR,lv)];m2Boss=lv%5===0?1:0;setPath(-1,!!m2Mir);if(m2Mir)PDIR=[-1,0];const nc=M2_NC[m2i(M2_NC,lv)],n=nBalls(lv),balls=[],prof=m2Resolve(lv,opts),spd=prof.v,v0=spd*m2Eval(prof,{d:0,t:0,left:1,total:1}).m;let prev=-1,pp=-1; // 속도 난이도 배율 레벨당 +5%
+function cannonLevel(lv,keep,opts){m2Turn=M2_TURN[m2i(M2_TURN,lv)];m2Path=M2_PATH[m2i(M2_PATH,lv)];m2Mir=M2_MIR[m2i(M2_MIR,lv)];m2Boss=lv%5===0?1:0;setPath(-1,!!m2Mir);if(m2Mir)PDIR=[-1,0];const nc=M2_NC[m2i(M2_NC,lv)],n=nBalls(lv),balls=[],prof=m2Resolve(lv,opts),spd=prof.v,v0=M2_WAIT>0?0:spd*m2Eval(prof,{d:0,t:0,left:1,total:1}).m;let prev=-1,pp=-1; // 속도 난이도 배율 레벨당 +5%
  for(let i=0;i<n;i++){let c;if(prev>=0&&Math.random()<streakOf(lv))c=prev;else{do c=Math.floor(Math.random()*nc);while(c===prev)}if(c===prev&&prev===pp){do c=Math.floor(Math.random()*nc);while(c===prev)}pp=prev;prev=c;balls.push({c,d:-20-i*SP,gap:false,sc:1,v:v0,kb:0})} // 색 생성: colorStreak .35 + 3연속 금지(시작부터 자동 3매치 없음)
  const old=keep?S:null;const pk=()=>balls[Math.floor(Math.random()*balls.length)].c;const q=[pk(),pk()];S={mode,q,lv,nc,balls,hearts:old?old.hearts:3,score:old?old.score:0,speed:spd,pace:prof,over:false,win:false,boss:-60,combo:0,beeJump:0,since:0,tapped:old?old.tapped:0,lost:0};
  fx.length=0;shots.length=0;reload=0;fade=0;aim=null;aimRaw=null;for(let i=0;i<5;i++)ammo[i]=AMMO;
  if(mode===2){const cnt=[0,0,0,0,0];S.balls.forEach(b=>cnt[b.c]++);const cn=[];for(let c=0;c<nc;c++){let n=cnt[c];const mx=ammoMix(lv);while(n>0){const a=mx[Math.floor(Math.random()*mx.length)];cn.push({c,ammo:a,max:a,cd:0});n-=a}}for(let i=cn.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cn[i],cn[j]]=[cn[j],cn[i]]}{const fp=M2_FASTP[m2i(M2_FASTP,lv)],el=cn.filter(k=>k.ammo>=2);el.forEach(k=>{k.fast=Math.random()<fp});if(fp>0&&lv>=2&&M2_FASTP[m2i(M2_FASTP,lv-1)]===0&&el.length&&!el.some(k=>k.fast))el[0].fast=true} S.cols=[[],[],[],[]];cn.forEach((k,i)=>{k.col=i%4;S.cols[i%4].push(k)});S.duty=[];S.slots=slotN(lv);S.cd=M2_CD[m2i(M2_CD,lv)];{const h0=M2_HEAD[m2i(M2_HEAD,lv)]*LEN;if(h0>0)S.balls.forEach((b,i)=>{b.d=h0-i*SP})}S.fire=M2_FIRE[m2i(M2_FIRE,lv)];S.total=n;S.boss2=m2Boss;S.nospace=0;S.stuckN=0;S.stuckT=0;S.returns=0;m2Init()}banner={t:0,txt:m2Boss?'보스 장 '+lv:'장 '+lv,sub:m2Intro(lv)};if(old&&nc>old.nc)play('milestone',.8);gameT=0}
-const M2_CD=[.34,.34,.4,.7,1.627,2.17,2.093,1.461,1.019,1.057,1.311,1.409,1.311,.822,1.22,1.177,.949,1.177,.737,.983],M2_FIRE=[3,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],M2_HEAD=[0,0,0,0,.08,0,0,0,0,.04,0,0,0,0,.04,0,0,0,0,.04]; // M2_HEAD: 시작 때 사슬 맨 앞이 길의 몇 %에 있는가(0=화면 밖에서 시작)
+const M2_CD=[.34,.34,.4,.7,2.176,2.176,2.072,1.621,1.095,1.366,1.208,1.333,1.333,.837,1.269,1.208,.74,1.15,.783,1.238],M2_FIRE=[3,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],M2_HEAD=[.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2,.2]; // M2_HEAD: 시작 때 사슬 맨 앞이 길의 몇 %에 있는가(0=화면 밖에서 시작). 디테일패스22: 전 장 .2(구슬 약 8개가 처음부터 보여 미리 계획)
 const M2_RANGE=450,M2_SHUT_AMP=0,M2_SHUT_SPD=0;
 function cpx(cn,i){return dx(i)+(cn.sh||0)}
 function inRange(cn,i,b){const p=at(b.d),cx=cpx(cn,i);return Math.hypot(p[0]-cx,p[1]-DY)<=M2_RANGE}
@@ -1695,8 +1732,8 @@ function canHit(cn,i){return S.balls.some(b=>b.d>=0&&b.c===cn.c&&!b.tg&&!(b.gh>0
 // ---- 모드② 페이싱 프로필(2026-12-22): 사슬 목표 속도를 «장 → {kind, v, ...}» 표 한 곳에서 고르고 m2Pace(lv,state) 한 함수가 해석한다. chain_engine.js 는 모드②일 때 그 함수의 m(목표 속도 배율)·acc(가속)만 쓴다.
 // v: 그 판의 기준 속도(px/s, S.speed). kind — 'const' 한 판 일정 v · 'rush' 입장 급행(k배 → 길의 fe 지점에서 1배)→순항(end 가 있으면 길 55% 뒤로 end배까지 감속) 옛 방식 · 'wave' 전진·정지 반복(per 주기초, stop 정지 비율, low 정지 때 배율, 평균은 v) · 'press' 약한 압력 보정(k: 머리가 구멍에 가까울수록 느림, kb: 구슬이 줄수록 빨라짐, 배율 .4~1.8). acc: 가속(px/s², 없으면 M2_ACC).
 // 갈아 끼우기 우선순위: cannonLevel(lv,keep,{pace}) > window.__m2pace(프로필 {kind,v..} · 문자열 kind · 함수(lv,기본)→프로필 · 장→프로필 표) > M2_PACE[장]. 값은 표 행 위에 덮어 얹는다(예 {kind:'wave'} 만 줘도 v 는 표 값). 판 도중엔 m2SetPace(덮어쓸 값).
-const M2_ACC=250;
-const M2_PACE=[{kind:'rush',v:25.5},{kind:'rush',v:35.36},{kind:'rush',v:55.08},{kind:'rush',v:80.92},{kind:'const',v:100},{kind:'const',v:103},{kind:'const',v:106},{kind:'const',v:109},{kind:'const',v:112},{kind:'const',v:115},{kind:'const',v:118},{kind:'const',v:121},{kind:'const',v:124},{kind:'const',v:127},{kind:'const',v:130},{kind:'const',v:132},{kind:'const',v:134},{kind:'const',v:136},{kind:'const',v:138},{kind:'const',v:140}];
+const M2_ACC=1200,M2_WAIT=1.8,M2_CH=2,M2_STUN_T=1.2,M2_STUN_CD=4,M2_BOSS_N=3,M2_BOSS_T=2,M2_END_DL=.3; // 안 B «어질어질 찬스»: M2_CH 비트 1=연쇄 터짐·2=같은 색 연속 3명중(3=둘 다)이면 사슬 M2_STUN_T 초 정지(다시 뜨기까지 M2_STUN_CD 초), 보스 장은 곰 진짜 피격 M2_BOSS_N 번째마다 M2_BOSS_T 초(쿨다운 무시, 겹치면 긴 쪽), M2_END_DL: 마지막 구슬 뒤 결과 전환 지연(그림만) // M2_ACC: 합친 뒤·정지 뒤 재출발 가속(디테일패스22: 250→1200, 0.1초 안에 순항 복귀) · M2_WAIT: «준비~ 출동!» 동안 사슬·발사 정지(초, 대포 출동 탭은 받음)
+const M2_PACE=[{kind:'const',v:45},{kind:'const',v:55},{kind:'const',v:70},{kind:'const',v:85},{kind:'const',v:100},{kind:'const',v:103},{kind:'const',v:106},{kind:'const',v:109},{kind:'const',v:112},{kind:'const',v:115},{kind:'const',v:118},{kind:'const',v:121},{kind:'const',v:124},{kind:'const',v:127},{kind:'const',v:130},{kind:'const',v:132},{kind:'const',v:134},{kind:'const',v:136},{kind:'const',v:138},{kind:'const',v:140}];
 const M2_PM={m:1,acc:M2_ACC}; // m2Eval/m2Pace 가 매 프레임 같은 객체를 돌려 줌(할당 없음)
 function m2Eval(p,st){const f=Math.max(0,Math.min(1,st.d/LEN));let m=1;
  switch(p.kind){
@@ -1709,7 +1746,9 @@ function m2Resolve(lv,opts){let p=M2_PACE[m2i(M2_PACE,lv)];const o=(opts&&opts.p
  if(o){const q=typeof o==='function'?o(lv,p):Array.isArray(o)?o[m2i(o,lv)]:(o.kind||o.v!=null||o.acc!=null)?o:o[lv];if(q)p=Object.assign({},p,typeof q==='string'?{kind:q}:q)}
  return p}
 function m2Pace(lv,st){const p=(S&&S.mode===2&&S.lv===lv&&S.pace)||m2Resolve(lv);st=st||{};
+ if(S&&S.mode===2&&S.lv===lv&&m2Hold()){M2_PM.m=0;M2_PM.acc=p.acc!=null?p.acc:M2_ACC;return M2_PM}
  return m2Eval(p,{d:st.d!=null?st.d:0,t:st.t!=null?st.t:gameT,left:st.left!=null?st.left:(S&&S.balls?S.balls.length:1),total:st.total!=null?st.total:((S&&S.total)||nBalls(lv))})}
+function m2Hold(){return gameT<M2_WAIT||S.m2stun>0} // 사슬이 서 있는 때: 장 시작 «준비~ 출동!»(M2_WAIT) · 어질어질 찬스(S.m2stun)
 function m2SetPace(over){if(!S||S.mode!==2)return;S.pace=Object.assign({},S.pace,typeof over==='string'?{kind:over}:over);S.speed=S.pace.v}
 const AMMO_MIX=[[2,3,4],[1,2,3,4],[1,2,3,4,5],[1,2,3,4],[1,2,3,4],[1,1,2,3,4],[1,1,1,2,3],[1,1,2,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,1,2,3],[1,1,1,1,1,2,3],[1,1,1,1,1,2,3]];function ammoMix(lv){return AMMO_MIX[Math.min(lv,AMMO_MIX.length)-1]} // 모드②: 장별 탄수 후보(1~6 혼합, 총합은 항상 구슬 수 이상)
 function cannonTap(px,py){if(S.over)return;
@@ -1722,21 +1761,23 @@ var m2fo=1; // 다 쏜 대포가 사라질 때 투명도(마지막 0.25초 동�
 function m2Bolt(px,py,r){x.save();x.translate(px,py);x.fillStyle='#ffe36e';x.strokeStyle='#c8761a';x.lineWidth=2.5;x.beginPath();x.arc(0,0,r,0,7);x.fill();x.stroke();x.fillStyle='#e8720c';x.beginPath();const k=r/14;[[3,-10],[-6,2],[-1,2],[-4,11],[7,-3],[1,-3]].forEach((q,i)=>i?x.lineTo(q[0]*k,q[1]*k):x.moveTo(q[0]*k,q[1]*k));x.closePath();x.fill();x.restore()} // 번개 표식(노란 동그라미+번개)
 // ---- 손맛·재미 레이어(4차): 순수 그림·효과 — 규칙·난이도 불변. 난수는 자체 LCG(게임 난수열을 건드리지 않음) ----
 var m2f=[],m2dq=[],m2s=7;function m2r(){m2s=(m2s*16807)%2147483647;return m2s/2147483647}
-function m2Init(){m2f.length=0;S.sc=0;S.sk=-1;S.scT=0;S.scB=-9;S.mxc=0;S.m2ch=0;S.m2cd=0;S.m2w=0;S.bh=0;S.bin=0;S.bpx=null;S.m2nr=false;S.m2done=0;S.m2hp=S.hearts;S.m2dg=0;S.m2sv=-9;S.m2lp=null;S.bhT=-9;S.bT=undefined;S.btx=undefined;S.bty=0;S.bfl=1;S.bwant=1;S.bpose=null;m2dq.length=0} // sc 같은 색 연속 명중(콤보)·mxc 장 안 최고·m2ch 윙윙이 환호 남은 시간·m2w 최근 터진 수·bh 보스 피격 남은 시간
+function m2Init(){m2f.length=0;S.sc=0;S.sk=-1;S.scT=0;S.scB=-9;S.mxc=0;S.m2ch=0;S.m2cd=0;S.m2w=0;S.bh=0;S.bin=0;S.bpx=null;S.m2nr=false;S.m2done=0;S.m2hp=S.hearts;S.m2dg=0;S.m2sv=-9;S.m2lp=null;S.bhT=-9;S.bT=undefined;S.btx=undefined;S.bty=0;S.bfl=1;S.bwant=1;S.bpose=null;S.bv=undefined;S.bph=0;S.bclamp=0;S.m2stun=0;S.m2scd=0;S.m2bn=0;S.m2hh=false;S.m2stN=0;S.m2cr=-9;m2dq.length=0} // sc 같은 색 연속 명중(콤보)·mxc 장 안 최고·m2ch 윙윙이 환호 남은 시간·m2w 최근 터진 수·bh 보스 피격 남은 시간
 function m2Add(f){if(m2f.length<150)m2f.push(f)}
 function m2End(){if(!S)return;if(S.sc>=3){const e=at(LEN),n=Math.min(3,Math.floor(S.sc/3));for(let i=0;i<n;i++)m2Add({k:'hb',x:e[0]+(i-(n-1)/2)*34,y:e[1]-140,t:0,life:2.3,ph:i*1.7});play('milestone',.3,1.5)}S.sc=0;S.sk=-1} // 콤보가 끝나면(3 이상) 윙윙이에게 하트 풍선
 function m2Zig(x0,y0,x1,y1){const dx_=x1-x0,dy_=y1-y0,L=Math.hypot(dx_,dy_)||1,ux=dx_/L,uy=dy_/L,l=Math.min(150,L),a=[x0,y0];for(let i=1;i<=5;i++){const j=i<5?(m2r()-.5)*20:0;a.push(x0+ux*l*i/5-uy*j,y0+uy*l*i/5+ux*j)}return a}
 function m2PopFx(a,b,chain){const B=S.balls,run=b-a+1,c=B[a].c,pm=at(B[Math.floor((a+b)/2)].d);
- if(!chain){if(S.sk===c)S.sc++;else{m2End();S.sc=1;S.sk=c}S.scT=0;S.scB=T;if(S.sc>S.mxc)S.mxc=S.sc;if(S.sc>=2)play('hit_1',.3,1.2+Math.min(.6,S.sc*.08))} // 같은 색을 이어 맞히면 콤보(소리는 한 칸씩 높아짐 — 녹음 소리의 재생 속도만 바꿈)
+ if(!chain){if(S.sk===c)S.sc++;else{m2End();S.sc=1;S.sk=c}S.scT=0;S.scB=T;if(S.sc>S.mxc)S.mxc=S.sc;if(S.sc>=2)play('hit_1',.45*chainVol(S.sc-1),chainRate(S.sc-1))} // 같은 색을 이어 맞히면 콤보(소리는 한 칸씩 높아짐 — 녹음 소리의 재생 속도만 바꿈)
  if(!chain&&a===b){const l=S.m2lp;if(l&&l.c===c&&T-l.t<.12&&l.b!==B[a]){m2Add({k:'tw',x:(pm[0]+l.x)/2,y:(pm[1]+l.y)/2-26,t:0,life:.95});S.m2lp=null}else S.m2lp={c,t:T,x:pm[0],y:pm[1],b:B[a]}} // 쌍둥이 별: 같은 색 두 마리가 거의 같은 순간(0.12초 안)에 맞아 터지면 표시만(기록 없음)
  const k=chain?Math.min(8,run+(S.combo||0)):S.sc,ns=3+Math.min(7,k),sz=14+Math.min(8,k)*2.6;
  for(let i=0;i<ns;i++){const an=-Math.PI/2+(m2r()-.5)*3.6,sp=110+m2r()*150+k*12;m2Add({k:'st',x:pm[0],y:pm[1],vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,z:sz*(.75+m2r()*.5),rot:m2r()*6,t:0,life:.6+.04*k})} // 팝 별: 개수·크기가 콤보·연쇄 크기에 비례
  m2Add({k:'sw',x:pm[0],y:pm[1],t:0,life:.38,r:34+k*7,c:COL[c]});
  const sq=chain?[.72,.84,.92]:[.8,.89,.95];for(let d=1;d<=3;d++)for(const j of [a-d,b+d]){const q=B[j];if(q&&!(q.gh>0)&&q.sc>sq[d-1])q.sc=sq[d-1]} // 맞은 자리 둘레 구슬이 눌렸다 돌아오는 파동(b.sc 는 엔진이 1로 되돌림)
- {let h=0;while(h<B.length&&B[h].gh>0)h++;if(h<B.length&&a<=h&&b>=h){S.bhT=T;if(S.boss2)S.bh=.4}} // 곰 피격: 곰은 사슬 맨 앞 구슬(살아 있는 머리) 바로 앞에서 따라온다(chain_engine S.boss→B[0].d+48) → 터지는 구간 a..b 가 그 머리 구슬을 포함할 때만 «맞았다». 예전엔 아무 구슬이나 터져도 반응했다
+ {let h=0;while(h<B.length&&B[h].gh>0)h++;if(h<B.length&&a<=h&&b>=h){S.bhT=T;S.m2hh=true;if(S.boss2)S.bh=.4}} // 곰 피격: 곰은 사슬 맨 앞 구슬(살아 있는 머리) 바로 앞에서 따라온다(chain_engine S.boss→B[0].d+48) → 터지는 구간 a..b 가 그 머리 구슬을 포함할 때만 «맞았다». 예전엔 아무 구슬이나 터져도 반응했다
  S.m2w+=run;if((chain&&run>=4||S.m2w>=7)&&S.m2ch<=0&&S.m2cd<=0){S.m2ch=1.5;S.m2cd=4;S.m2w=0;play('crit',.35,1.4);const e=at(LEN);for(let i=0;i<6;i++)m2Add({k:'hs',x:e[0]+(i-2.5)*14,y:e[1]-60,vx:(i-2.5)*16,vy:-60-m2r()*50,t:0,life:1.1,z:16+m2r()*8})}} // 사슬을 크게 줄이면(한 번에 4개 이상 연쇄·2초 안에 7개) 윙윙이 환호
-function m2Stag(a,b,f0){const B=S.balls,run=b-a+1;B[a].m2dl=0;if(run<2)return;const st=Math.min(.06,.25/(run-1));let w=f0,idx=-1;for(let i=f0;i<fx.length;i++){const f=fx[i];if(f.k==='ring')idx++;if(idx>0&&(f.k==='ring'||f.k==='boom'||f.k==='p'))m2dq.push({t:idx*st,f});else fx[w++]=f}fx.length=w;for(let j=a+1;j<=b;j++)B[j].m2dl=(j-a)*st;for(let q=1;q<=Math.min(5,run-1);q++)m2dq.push({t:q*st,r:1.06+q*.05})} // 연쇄 터짐 시차(그림·소리만): 점수·판정·유령 시각은 pop 이 이미 같은 프레임에 끝냈고, 구슬 b 번째의 고리·폭발·입자를 (b-a)*0.04~0.06초 늦춰 다시 낸다 + 칸마다 높아지는 «톡»(녹음 kill_2 재생 속도만)
-{const _pop=pop;pop=function(a,b,chain,gl){if(S&&S.mode===2&&!S.over&&S.balls[a]){m2PopFx(a,b,chain);const f0=fx.length,r=_pop(a,b,chain,gl);if(fx.length>=f0)m2Stag(a,b,f0);return r}return _pop(a,b,chain,gl)}}
+function m2Stag(a,b,f0){const B=S.balls,run=b-a+1;B[a].m2dl=0;if(run<2)return;const st=Math.min(.06,.25/(run-1));let w=f0,idx=-1;for(let i=f0;i<fx.length;i++){const f=fx[i];if(f.k==='ring')idx++;if(idx>0&&(f.k==='ring'||f.k==='boom'||f.k==='p'))m2dq.push({t:idx*st,f});else fx[w++]=f}fx.length=w;for(let j=a+1;j<=b;j++)B[j].m2dl=(j-a)*st;for(let q=1;q<=Math.min(5,run-1);q++)m2dq.push({t:q*st,r:chainRate(q),v:.5*chainVol(q)})} // 연쇄 터짐 시차(그림·소리만): 점수·판정·유령 시각은 pop 이 이미 같은 프레임에 끝냈고, 구슬 b 번째의 고리·폭발·입자를 (b-a)*0.04~0.06초 늦춰 다시 낸다 + 칸마다 높아지는 «톡»(녹음 kill_2 재생 속도만)
+{const _pop=pop;pop=function(a,b,chain,gl){if(S&&S.mode===2&&!S.over&&S.balls[a]){S.m2hh=false;const sc0=S.sc;m2PopFx(a,b,chain);const f0=fx.length,r=_pop(a,b,chain,gl);if(fx.length>=f0)m2Stag(a,b,f0);m2Chance(chain,sc0);return r}return _pop(a,b,chain,gl)}}
+function m2Stun(t,crown){if(S.over)return;S.m2stun=Math.max(S.m2stun,t);for(const q of S.balls)if(q.v>0&&!(q.kb>0))q.v=0;S.m2scd=M2_STUN_CD;S.m2stN++;S.bh=Math.max(S.bh,.4);if(crown)S.m2cr=T;play('milestone',.4,1.6)} // 찬스 발동: 사슬 즉시 정지(앞으로 가던 속도 0 — 미끄러짐 없음, 따라붙기·후퇴 반동은 그대로)(겹치면 긴 쪽)·쿨다운·곰 번쩍(기존 S.bh 연출)
+function m2Chance(chain,sc0){if(S.over)return;const hh=S.m2hh;S.m2hh=false;if(S.boss2&&hh){S.m2bn++;if(S.m2bn%M2_BOSS_N===0){m2Stun(M2_BOSS_T,true);return}}if(S.m2stun>0||S.m2scd>0)return;if(((M2_CH&1)&&chain)||((M2_CH&2)&&!chain&&S.sc!==sc0&&S.sc>0&&S.sc%3===0))m2Stun(M2_STUN_T,false)} // 찬스 조건(M2_CH) · 보스 장 왕관 약점(진짜 피격 M2_BOSS_N 번째마다)
 function m2Fire(cn,i,tg){const sx=cpx(cn,i),p=at(tg.d),dd=Math.hypot(p[0]-sx,p[1]-DY)||1,ux=(p[0]-sx)/dd,uy=(p[1]-DY)/dd,mx=sx+ux*44,my=DY+uy*44;cn.rcT=T;cn.rux=ux; // 반동 스프링·기울임의 시작(대포 한 마리마다)
 
  cn.bi=T-(cn.lf===undefined?-9:cn.lf)<S.cd*(cn.fast?M2_FASTCD:1)*1.8?(cn.bi||0)+1:0;cn.lf=T;
@@ -1745,7 +1786,7 @@ function m2Fire(cn,i,tg){const sx=cpx(cn,i),p=at(tg.d),dd=Math.hypot(p[0]-sx,p[1
  else{for(let q=0;q<3;q++){const an=Math.atan2(uy,ux)+(m2r()-.5)*1.1,sp=120+m2r()*90;m2Add({k:'sp',x:mx,y:my,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,t:0,life:.22,col:COL[cn.c]})}play('hit_1',.6*(.9+m2r()*.2),.84+cn.c*.04+Math.min(4,cn.bi)*.05+(m2r()-.5)*.06)}} // 일반: 낮고 묵직한 소리 — 연사할수록 한 칸씩(+.05, 최대 4칸) 올라가고 매번 ±.03·음량 ±10% 변주(녹음 소리의 재생 속도·음량만, 자체 난수 m2r) // 일반: 낮고 묵직한 소리
 function m2Land(cn,i){const px=cpx(cn,i);m2Add({k:'sw',x:px,y:DY+10,t:0,life:.3,r:46,c:'#fff6d8'});for(let q=0;q<2;q++)m2Add({k:'sm',x:px+(q?20:-20),y:DY+30,vx:(q?1:-1)*40,vy:-10,t:0,life:.4,z:7})} // 출동 칸에 «톡» 내려앉을 때 작은 고리·먼지
 function m2Save(){const e=at(LEN);S.m2sv=T;S.m2ch=Math.max(S.m2ch,1.3);for(let q=0;q<16;q++){const an=q/16*6.283+m2r()*.3,sp=170+m2r()*130;m2Add({k:'st',x:e[0],y:e[1]-20,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-90,z:20+m2r()*14,rot:m2r()*6,t:0,life:.95})}m2Add({k:'sw',x:e[0],y:e[1]-20,t:0,life:.5,r:130,c:'#ffe36e'});m2Add({k:'sw',x:e[0],y:e[1]-20,t:0,life:.38,r:84,c:'#fff'});fx.push({k:'txt',x:Math.max(110,Math.min(W-110,e[0])),y:e[1]-120,t:0,txt:'구했다!',big:false,col:'#ffe36e',st:'#8a5a2a'});play('milestone',.5,1.35)} // 구멍 직전 한 번에 크게 되살리면 짧은 별 폭발
-function m2FxTick(dt){S.scT+=dt;if(S.sc>0&&S.scT>2.2&&!S.over)m2End();S.m2w=Math.max(0,S.m2w-2.5*dt);S.m2ch=Math.max(0,S.m2ch-dt);if(S.m2ch>0&&!S.over)cheerT=Math.max(cheerT,.25);S.m2cd=Math.max(0,S.m2cd-dt);S.bh=Math.max(0,S.bh-dt);for(let i=m2dq.length-1;i>=0;i--){const q=m2dq[i];q.t-=dt;if(q.t<=0){if(q.f)fx.push(q.f);else play('kill_2',.4,q.r);m2dq.splice(i,1)}}
+function m2FxTick(dt){S.scT+=dt;if(S.sc>0&&S.scT>2.2&&!S.over)m2End();S.m2w=Math.max(0,S.m2w-2.5*dt);S.m2ch=Math.max(0,S.m2ch-dt);if(S.m2ch>0&&!S.over)cheerT=Math.max(cheerT,.25);S.m2cd=Math.max(0,S.m2cd-dt);S.bh=Math.max(0,S.bh-dt);for(let i=m2dq.length-1;i>=0;i--){const q=m2dq[i];q.t-=dt;if(q.t<=0){if(q.f)fx.push(q.f);else play('kill_2',q.v||.4,q.r);m2dq.splice(i,1)}}
  if(!S.over&&S.balls.length){const d=S.balls[0].d;if(S.hearts<S.m2hp)S.m2dg=0;S.m2hp=S.hearts;if(S.m2dg>0&&d<S.m2dg-150){if(T-S.m2sv>2)m2Save();S.m2dg=0}if(d>LEN-380)S.m2dg=Math.max(S.m2dg,d);else if(d<LEN-760)S.m2dg=0} // 위기 감시: 머리가 구멍 380px 안까지 갔다가 한 번에 150px 넘게 물러나면 «구했다!»(하트를 잃은 경우는 제외)
  if(S.boss2&&!S.bin&&S.balls.length&&S.boss>-40&&!S.over){S.bin=1;const p0=at(S.boss),p=[Math.max(60,Math.min(W-60,p0[0])),p0[1]];m2Add({k:'sw',x:p[0],y:p[1],t:0,life:.6,r:120,c:'#ff8a6a'});m2Add({k:'sw',x:p[0],y:p[1],t:0,life:.45,r:80,c:'#fff'});for(let q=0;q<6;q++)m2Add({k:'sm',x:p[0]+(q-2.5)*14,y:p[1]+20,vx:(q-2.5)*30,vy:-20,t:0,life:.7,z:12});shake=Math.max(shake,.15);play('hit_1',.8,.55)} // 보스 등장: 쿵(충격 고리·먼지·살짝 흔들림)
  for(let i=m2f.length-1;i>=0;i--){const f=m2f[i];f.t+=dt;if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt;if(f.k==='st')f.vy+=560*dt;else if(f.k==='sp')f.vy+=200*dt;else if(f.k==='sm'){const q=Math.pow(.94,dt*60);f.vx*=q;f.vy*=q}}if(f.t>=f.life)m2f.splice(i,1)}
@@ -1770,18 +1811,28 @@ function m2Pips(cn,px,py){const mx=cn.max||cn.ammo,y=py+46,PR=6.5,PG=17;rr(px-mx
  else{x.fillStyle=on?COL[cn.c]:'#fff6d8';x.strokeStyle='#fff';x.lineWidth=2.4;x.beginPath();x.arc(0,0,PR,0,7);x.fill();x.stroke()}x.restore()}
  const ft=T-(cn.lf===undefined?-9:cn.lf);if(ft<.22&&cn.ammo<mx){const bx=px+(cn.ammo-(mx-1)/2)*PG;x.save();x.globalAlpha=(1-ft/.22)*.9;x.strokeStyle=cn.fast?'#ffd23e':COL[cn.c];x.lineWidth=3;x.beginPath();x.arc(bx,y,6+ft*52,0,7);x.stroke();const q=Math.min(1,ft/.18);x.globalAlpha=1-q;x.translate(bx,y);x.scale(1+q*.9,1+q*.9);x.fillStyle=cn.fast?'#ffd23e':COL[cn.c];x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(0,0,PR,0,7);x.fill();x.stroke();x.restore()}
  if(ft<.5&&cn.ammo>0&&cn.ammo<mx){const u=ft/.5,sc=u<.2?1+u/.2*.55:1.55-.55*Math.min(1,(u-.2)/.3),a=u<.7?1:1-(u-.7)/.3;x.save();x.globalAlpha=a;x.translate(px+34,py-34-u*8);x.scale(sc,sc);badge(cn.ammo,0,0);x.restore()}} // 남은 탄을 점(번개 대포는 번개 모양)으로 줄 세움 — 쏜 자리는 터지듯 사라져 «따다다» 리듬이 보임
+// ---- 곰 자기 걸음(디테일패스22 안 A, 그림만): S.boss 는 모드②에서 그리기·등장 연출에만 쓰인다(core 보스 그리기·m2BossBody·m2BossFx·m2BossAura·등장 «쿵») → 시뮬 불변.
+// 곰은 머리+M2_BG 앞을 «자기 걸음»으로 걷는다: 사슬이 터져 멈칫해도 바로 서지 않고 벌어질수록 천천히(M2_BG+M2_BFAR 에서 멈춤), 뒤처지면 최대 S.speed×M2_BFAST 로 따라잡음,
+// 사슬이 물러나는 동안은 제자리(뒤로 안 감), 다 물러난 뒤 M2_BG+M2_BBACK 넘게 벌어져 있으면 M2_BBV px/s 로 천천히 되돌아옴. 속도는 M2_BK 저역필터로 부드럽게. 머리가 곰을 덮지 않게 최소 간격 M2_BMIN.
+const M2_BG=48,M2_BFAST=1.15,M2_BFAR=160,M2_BBACK=80,M2_BBV=60,M2_BK=6,M2_BMIN=20;
+function m2BossStep(head,dt){const B=S.balls;let s=B.length-1;while(s>0&&!B[s].gap)s--;const V=Math.max(0,S.speed*m2Pace(S.lv,{d:B[s].d}).m);
+ if(S.bv===undefined){S.boss=head+M2_BG;S.bv=0;S.bhd=head;return}
+ const g=S.boss-head,back=head<S.bhd-1e-4;S.bhd=head;let w=0;
+ if(back)w=0;else if(g<M2_BG)w=V*(1+(M2_BFAST-1)*Math.min(1,(M2_BG-g)/20));else if(g<M2_BG+M2_BFAR)w=V*(1-(g-M2_BG)/M2_BFAR);else if(g>M2_BG+M2_BBACK)w=-Math.min(M2_BBV,(g-M2_BG-M2_BBACK)/Math.max(dt,1e-3));
+ S.bv+=(w-S.bv)*Math.min(1,dt*M2_BK);if(back&&S.bv<0)S.bv=0;
+ S.boss+=S.bv*dt;if(S.boss<head+M2_BMIN){S.boss=head+M2_BMIN;S.bv=Math.max(S.bv,0);S.bclamp++}}
 function m2BossBody(p){const dtD=S.bT===undefined?0:Math.min(.05,Math.max(0,T-S.bT));S.bT=T;const a=at(S.boss-16),b2=at(S.boss+16);let tx=b2[0]-a[0],ty=b2[1]-a[1];const L=Math.hypot(tx,ty)||1;tx/=L;ty/=L;
  if(S.btx===undefined){S.btx=tx;S.bty=ty;S.bwant=tx<-.35?-1:1;S.bfl=S.bwant}
  const k=Math.min(1,dtD*7);S.btx+=(tx-S.btx)*k;S.bty+=(ty-S.bty)*k; // 길의 접선(저역필터: 코너에서 부드럽게)
  if(S.btx>.35)S.bwant=1;else if(S.btx<-.35)S.bwant=-1;S.bfl+=(S.bwant-S.bfl)*Math.min(1,dtD*10); // 진행 방향이 오른쪽이면 그림 그대로(곰은 오른쪽을 봄), 왼쪽이면 뒤집기(0 을 지나며 빙글)
- const s=Math.abs(Math.sin(T*Math.PI/.45)),land=Math.max(0,1-s*4),bob=3-s*6,rot=S.btx*.17+Math.sin(T*Math.PI/.45*.5)*.052; // 걸음 0.45초: 상하 보브 6px·좌우 흔들 ±3°·발이 땅에 닿을 때 눌림(부피 유지)
+ const wk=S.bv===undefined?1:Math.min(1,Math.abs(S.bv)/Math.max(20,S.speed*.6));S.bph=(S.bph||0)+dtD*(S.bv===undefined?1/.45:Math.abs(S.bv)/50);const s=Math.abs(Math.sin(S.bph*Math.PI)),land=Math.max(0,1-s*4)*wk,bob=(3-s*6)*wk+Math.sin(T*3)*1.2*(1-wk),rot=S.btx*.17+Math.sin(S.bph*Math.PI*.5)*.052*wk; // 걸음: 한 걸음 50px(걸은 거리로 발을 뗌 — 서 있으면 숨쉬기만)·상하 보브 6px·좌우 흔들 ±3°·발이 땅에 닿을 때 눌림(부피 유지)
  let sx=1+.04*land,sy=1-.04*land,ox=0,oy=0;const e=T-(S.bhT===undefined?-9:S.bhT);
  if(e<.25){const u=e/.25,env=(1-u)*Math.cos(u*Math.PI*1.25);ox=-S.btx*12*env;oy=-S.bty*12*env;sx*=1+.12*env;sy*=1-.2*env} // 진짜 피격: 진행 반대쪽으로 12px 밀리며 0.8 로 눌렸다 출렁이며 돌아옴(0.25초)
  const cx=p[0]+ox,cy=p[1]-18+bob+oy;S.bpose=[cx,cy,rot,sy];if(!S.over)S.bpx=[cx,cy];
  x.save();x.translate(cx,cy);x.rotate(rot);x.scale(S.bfl*sx,sy);img('boss14',0,0,100);x.restore()} // 곰 몸(core.js 의 보스 그리는 자리에서 모드②일 때 호출): 접선 기울임·좌우 반전·걸음 보브·피격 움찔
-function m2BossFx(){if(!S.boss2||S.over||!S.balls.length||S.boss<=-40||!S.bpose)return;const ps=S.bpose,cx=ps[0],cy=ps[1];
- x.save();x.translate(cx,cy);x.rotate(ps[2]);x.translate(12.5*(S.bfl===undefined?1:S.bfl),-55*ps[3]);x.rotate(.1*(S.bfl===undefined?1:S.bfl));x.scale(Math.max(.3,Math.abs(S.bfl===undefined?1:S.bfl)),1);x.rotate(S.bh>0?Math.sin(T*40)*.1:0);x.fillStyle='#ffd23e';x.strokeStyle='#a8601a';x.lineWidth=3;x.lineJoin='round';x.beginPath();x.moveTo(-17,10);x.lineTo(-20,-9);x.lineTo(-9,0);x.lineTo(0,-13);x.lineTo(9,0);x.lineTo(20,-9);x.lineTo(17,10);x.closePath();x.fill();x.stroke();x.fillStyle='#ff8a9b';x.beginPath();x.arc(0,3,3.2,0,7);x.fill();x.restore(); // 보스 표식: 곰 인형 머리의 금빛 왕관(몸의 기울임을 따라감)
- if(S.bh>0){const k=S.bh/.4;x.save();x.globalCompositeOperation='lighter';x.globalAlpha=.65*k;const g=x.createRadialGradient(cx,cy,10,cx,cy,70+(1-k)*30);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,100,0,7);x.fill();x.restore();for(let i=0;i<3;i++){const an=T*12+i*2.094;if(starSm()){x.save();x.globalAlpha=Math.min(1,k*2);x.drawImage(starSm(),cx+Math.cos(an)*46-9,cy-54+Math.sin(an)*12-9,18,18);x.restore()}}}} // 피격: 하얀 번쩍임+머리 위에서 도는 별(어질어질)
+function m2BossFx(){if(S.over||!S.balls.length||S.boss<=-40||!S.bpose)return;const ps=S.bpose,cx=ps[0],cy=ps[1];
+ if(S.boss2){const cu=(T-S.m2cr)/.55,cj=cu>=0&&cu<1?Math.sin(cu*Math.PI):0;x.save();x.translate(cx,cy-cj*30);x.rotate(cj*.5*(S.bfl===undefined?1:S.bfl));x.rotate(ps[2]);x.translate(12.5*(S.bfl===undefined?1:S.bfl),-55*ps[3]);x.rotate(.1*(S.bfl===undefined?1:S.bfl));x.scale(Math.max(.3,Math.abs(S.bfl===undefined?1:S.bfl)),1);x.rotate(S.bh>0?Math.sin(T*40)*.1:0);x.fillStyle='#ffd23e';x.strokeStyle='#a8601a';x.lineWidth=3;x.lineJoin='round';x.beginPath();x.moveTo(-17,10);x.lineTo(-20,-9);x.lineTo(-9,0);x.lineTo(0,-13);x.lineTo(9,0);x.lineTo(20,-9);x.lineTo(17,10);x.closePath();x.fill();x.stroke();x.fillStyle='#ff8a9b';x.beginPath();x.arc(0,3,3.2,0,7);x.fill();x.restore()} // 보스 표식(왕관 약점: 찬스 때 통 튀어 올랐다 내려앉음 S.m2cr): 곰 인형 머리의 금빛 왕관(몸의 기울임을 따라감)
+ if(S.bh>0||S.m2stun>0){const k=S.bh/.4,ks=S.m2stun>0?1:k;x.save();x.globalCompositeOperation='lighter';x.globalAlpha=.65*k;const g=x.createRadialGradient(cx,cy,10,cx,cy,70+(1-k)*30);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,100,0,7);x.fill();x.restore();for(let i=0;i<3;i++){const an=T*12+i*2.094;if(starSm()){x.save();x.globalAlpha=Math.min(1,ks*2);x.drawImage(starSm(),cx+Math.cos(an)*46-9,cy-54+Math.sin(an)*12-9,18,18);x.restore()}}}} // 피격: 하얀 번쩍임+머리 위에서 도는 별(어질어질)
 function m2BallDraw(b,px,py,sc){if(!(b.gh>0)){ball(b.c,px,py,sc,false,undefined,b.sp);return}const dl=b.m2dl||0,e=GHOST_T-b.gh-dl;if(e<0){ball(b.c,px,py,sc,false,undefined,b.sp);return}let sx=1,sy=1,sh=1;if(e<.06){const k=Math.sin(e/.06*1.5708);sx=1+.25*k;sy=1-.25*k}else{const u=(e-.06)/Math.max(.05,GHOST_T-dl-.06),k=e<.16?Math.cos((e-.06)/.1*1.5708):0;sx=1+.25*k;sy=1-.25*k;sh=Math.max(0,1-u)}x.save();x.translate(px,py);x.scale(sx,sy);ball(b.c,0,0,sc*sh,false,undefined,b.sp);x.restore()} // 명중 압축(모드② 터지는 구슬): 0.06초 동안 가로 1.25·세로 0.75 로 눌렸다가 돌아오며 사라진다. 연쇄 구슬은 m2dl(칸마다 0.04~0.06초) 만큼 늦게 시작 — 그리기만(gh 판정 시각은 그대로)
 function m2Bee(){if(S.m2ch<=0)return;const e=at(LEN),u=S.m2ch/1.5,a=Math.min(1,u*4);if(S.balls.length&&S.balls[0].d>LEN-300)img('bee_happy',e[0],e[1]-30-10*Math.abs(Math.sin(T*10)),108);x.save();x.globalAlpha=a;for(let i=0;i<4;i++){const an=T*5+i*1.571,r=58+4*Math.sin(T*9+i);if(starSm())x.drawImage(starSm(),e[0]+Math.cos(an)*r-10,e[1]-60+Math.sin(an)*r*.6-10,20,20)}x.restore()} // 환호: 코어의 환호 얼굴(cheerT)을 유지하고 둘레를 도는 별+솟는 하트(위기 때는 웃는 얼굴로 덮음)
 function m2Ready(){if(S.over||gameT>1.8)return;const g=gameT,y=DY-66;if(g<1.15){const s=1+.12*Math.sin(g*14),a=Math.min(1,g*5);x.save();x.globalAlpha=a;txt('준비~',W/2,y+Math.sin(g*9)*4,44*s,'#fff6d8','#4a3020');x.restore()}else{const k=mBack(Math.min(1,(g-1.15)/.3)),a=Math.min(1,(1.8-g)*3);x.save();x.globalAlpha=a;x.translate(W/2,y);x.scale(k,k);txt('출동!',0,0,50,'#ffe36e','#8a5a2a');x.restore();if(g<1.45&&starSm())for(let q=0;q<6;q++){const an=q*1.047+g*3,r=70+(g-1.15)*160;x.save();x.globalAlpha=Math.max(0,1-(g-1.15)/.3);x.drawImage(starSm(),W/2+Math.cos(an)*r-9,y-14+Math.sin(an)*r*.4-9,18,18);x.restore()}}} // 장 시작 «준비~ → 출동!»(놀이는 그대로 시작, 그림만) + 열 대포가 차례로 통통 튀어나옴
@@ -1824,12 +1875,25 @@ function friendsPop(){m2Edge();m2BossAura();m2BossFx();m2Draw();m2Bee();S.duty.f
    const more=Math.min(5,st.length-3);for(let q=0;q<more;q++){const qc=st[3+q].c;if(cbOn&&qc>=0&&qc<5){x.save();x.translate(COLX[i]-(more-1)*7+q*14,py+34);m2Dot(qc,COL[qc],5.5);x.restore();continue}x.fillStyle=COL[qc];x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.arc(COLX[i]-(more-1)*7+q*14,py+34,5.5,0,7);x.fill();x.stroke()}}
   const sc=1+(bounce[st[0].c]>0?Math.sin(bounce[st[0].c]/.25*Math.PI)*.1:0),mt=HV[st[0].c];if(mt&&ri>.6){x.save();x.globalCompositeOperation='lighter';const gk=.5+.5*Math.sin(T*4+i*1.3);glowFx(COLX[i],COLY-4+hop,62,'rgba(255,240,170,1)','rgba(255,240,170,0)',.28+.14*gk,20);x.restore()}cannon(st[0],COLX[i],COLY-4+hop,37*sc*ri,false);if(!mt&&ri>.6){x.save();x.fillStyle='rgba(66,42,24,.55)';x.beginPath();x.arc(COLX[i],COLY-4+hop,37*sc*ri,0,7);x.fill();x.restore()}if(ri>.6){x.save();if(!mt)x.globalAlpha=.5;m2Pips(st[0],COLX[i],COLY-4+hop);x.restore()} // 맞는 색 대포는 살짝 빛나고 안 맞는 대포는 흐리게(그림만)
   if(!S.tut&&S.tapped<3&&first&&st[0].c===first.c&&S.duty.length<S.slots&&S.cols.findIndex(q=>q.length&&q[0].c===first.c)===i){const k=.5+.5*Math.sin(T*8);x.strokeStyle='rgba(255,255,255,'+(.6+.4*k)+')';x.lineWidth=5;x.beginPath();x.arc(COLX[i],COLY-4,46+k*6,0,7);x.stroke();tubeHand(COLX[i]+16,COLY+8+Math.sin(T*8)*5,.95,k>.8?.7:0)}} // 첫 안내: 글자 대신 손가락이 대포를 콕콕
- m2TutDraw();m2Combo();m2Ready()}
+ m2Aim();m2Next();m2TutDraw();m2Combo();m2Ready()}
+// ---- 순서·다음 색 표시(디테일패스22 안 A, 그림만): 표적 줄(쏘는 대포 → 노리는 구슬 점선), 차례 발자국(쏠 수 있지만 순서를 기다리는 대포 아래 발자국 1개=다음·2개=다다음), 다음 색(아직 입구 밖 d<0 인 구슬 5개)
+function m2Paw(cx,cy,k){x.save();x.translate(cx,cy);x.scale(k,k);x.fillStyle='#ffe36e';x.strokeStyle='#4a3020';x.lineWidth=2.2;x.beginPath();x.ellipse(0,3,6,5,0,0,7);x.fill();x.stroke();for(const q of [[-7,-4,2.6],[-2.4,-8,2.8],[2.4,-8,2.8],[7,-4,2.6]]){x.beginPath();x.arc(q[0],q[1],q[2],0,7);x.fill();x.stroke()}x.restore()}
+function m2Aim(){if(S.over||gameT<.2)return;let act=0;x.save();x.beginPath();x.rect(0,70,W,H);x.clip();
+ S.duty.forEach((cn,i)=>{if(cn.ammo<=0||isIdle(cn)||!canHit(cn,i))return;act++;if(cn.fly>0)return;const px=cpx(cn,i);
+  if(cn.ok){const tg=S.balls.find(b=>b.d>=0&&b.c===cn.c&&!b.tg&&!(b.gh>0)&&inRange(cn,i,b));if(!tg)return;const p=at(tg.d+(tg.vo||0)),dd=Math.hypot(p[0]-px,p[1]-DY)||1,ux=(p[0]-px)/dd,uy=(p[1]-DY)/dd;
+   x.lineCap='round';x.setLineDash([3,11]);x.lineDashOffset=-T*40;for(let w=0;w<2;w++){x.strokeStyle=w?COL[cn.c]:'rgba(255,255,255,.85)';x.lineWidth=w?3:6;x.globalAlpha=w?.9:.55;x.beginPath();x.moveTo(px+ux*44,DY+uy*44);x.lineTo(p[0]-ux*30,p[1]-uy*30);x.stroke()}x.setLineDash([]);x.globalAlpha=1}
+  else{const n=act-S.fire;if(n>=1&&n<=2)for(let q=0;q<n;q++)m2Paw(px+(q-(n-1)/2)*26,DY+72,1.3)}});x.restore()}
+function m2Next(){if(S.over)return;const B=S.balls,L=[];for(const b of B){if(b.d<0&&!(b.gh>0)){L.push(b.c);if(L.length>=5)break}}if(!L.length)return;
+ const e=at(0),lf=e[0]<W/2,n=L.length,G=17,w=n*G+12,x0=lf?8:W-8-w,y0=Math.max(84,Math.min(FY-120,e[1]-62));
+ x.save();rr(x0,y0-14,w,28,14,'rgba(42,29,18,.62)');for(let q=0;q<n;q++){const c=L[q],cx=lf?x0+w-6-G/2-q*G:x0+6+G/2+q*G,r=q?6:7.5;x.save();x.globalAlpha=q?.85:1;if(cbOn&&c>=0&&c<5){x.translate(cx,y0);m2Dot(c,COL[c],r)}else{x.fillStyle=COL[c];x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(cx,y0,r,0,7);x.fill();x.stroke()}x.restore()}
+ const ax=lf?x0+w+5:x0-5;x.fillStyle='rgba(255,246,216,.85)';x.beginPath();x.moveTo(ax+(lf?7:-7),y0);x.lineTo(ax,y0-6);x.lineTo(ax,y0+6);x.closePath();x.fill();x.restore()} // 다음 색: 입구 쪽 가장자리, 곧 들어올 구슬이 길 쪽 끝(크게)
+function m2Dead(){for(let i=0;i<4;i++){const q=S.cols[i];for(let k=q.length-1;k>=0;k--){const cn=q[k];if(S.balls.some(b=>b.c===cn.c&&!(b.gh>0)))continue;q.splice(k,1);S.m2gone=(S.m2gone||0)+1;if(k===0){m2Add({k:'sw',x:COLX[i],y:COLY-4,t:0,life:.4,r:52,c:COL[cn.c]});for(let w=0;w<5;w++){const an=-Math.PI/2+(w-2)*.5;m2Add({k:'sm',x:COLX[i],y:COLY-10,vx:Math.cos(an)*70,vy:Math.sin(an)*70,t:0,life:.5,z:9})}}}}} // M2-1(디테일패스22): 사슬에 그 색이 하나도 안 남은 대포는 열에서 자동 퇴장(맨 앞이면 «퐁» 연기) — 쓸모없는 대포가 열 맨 앞을 막지 않게
 function m2AmmoTick(dt){if(state==='play'&&S&&S.mode===2&&!S.over)for(let i=0;i<S.nc;i++)ammo[i]=Math.min(AMMO,ammo[i]+dt/REGEN);} // 대포 탄 회복(원래 tick() 안)
 function m2Tick(dt){
  if(S.tut){S.tut.t+=dt;if(!S.over)m2TutFix()}
- if(S.mode===2){S.duty.forEach((cn,i)=>{if(cn.fly>0){cn.fly-=dt;if(cn.fly<=0){cn.lnd=.24;m2Land(cn,i)}}if(cn.lnd>0)cn.lnd-=dt});m2FxTick(dt)}
+ if(S.mode===2){if(!S.over){S.m2stun=Math.max(0,S.m2stun-dt);S.m2scd=Math.max(0,S.m2scd-dt)}S.duty.forEach((cn,i)=>{if(cn.fly>0){cn.fly-=dt;if(cn.fly<=0){cn.lnd=.24;m2Land(cn,i)}}if(cn.lnd>0)cn.lnd-=dt});m2FxTick(dt)}
  if(S.mode===2&&!S.over){let act=0;S.duty.forEach((cn,i)=>{cn.sh=0;cn.ok=false;if(cn.ammo>0&&!isIdle(cn)&&canHit(cn,i)){act++;cn.ok=act<=S.fire}}) // 동시 출동 제한: 쏠 수 있는 대포 중 앞쪽 S.fire 대만 사격, 나머지는 줄 서서 대기
+  m2Dead();if(gameT<M2_WAIT)S.duty.forEach(cn=>{cn.ok=false});
   for(let i=S.duty.length-1;i>=0;i--){const cn=S.duty[i];cn.cd-=dt;const has=S.balls.some(b=>b.c===cn.c&&!(b.gh>0));if(cn.ammo<=0||!has){if(cn.cd<-.25||!has){S.duty.splice(i,1)}continue}if(cn.cd<=0&&cn.ok){const tg=S.balls.find(b=>b.d>=0&&b.c===cn.c&&!b.tg&&!(b.gh>0)&&inRange(cn,i,b)); /* 사슬 머리에 가장 가까운(앞쪽) 같은 색부터 */ if(tg){tg.tg=true;cn.ammo--;cn.cd=S.cd*(cn.fast?M2_FASTCD:1);shots.push({c:cn.c,b:tg,t:0,dur:.2,sx:cpx(cn,i),sy:DY});lunge[cn.c]=.16;m2Fire(cn,i,tg)}}}
   // 막힘: 슬롯이 가득 차고 전부 쉬는 중인데(쏠 목표 없음) 쏠 수 있는 구슬이 화면에 있으면 → STUCK_T 지나 하트 -1, 가장 오래된 대포를 되돌려 자리를 낸다(계속 진행)
   const full=S.duty.length>=S.slots&&S.duty.length>0&&S.duty.every(isIdle)&&S.balls.some(b=>b.d>=0&&!b.tg&&!(b.gh>0));
@@ -1852,6 +1916,7 @@ function m2TutDraw(){const tt=S.tut;if(!tt||S.over)return;const i=m2TutCol();if(
   if(f&&cy>=1.85&&cy<2.4){const u=(cy-1.85)/.55,p=at(f.d),bx=sx+(p[0]-sx)*u,by=DY+(p[1]-DY)*u;x.fillStyle='#fff';x.strokeStyle=COL[st[0].c];x.lineWidth=4;x.beginPath();x.arc(bx,by,9,0,7);x.fill();x.stroke()} // 쏨: 슬롯 대포에서 사슬 구슬로 알이 날아감
   if(f&&cy>=2.4&&cy<2.7){const p=at(f.d),rg=(cy-2.4)/.3;x.globalAlpha=al*(1-rg);x.strokeStyle=COL[st[0].c];x.lineWidth=5*(1-rg)+1;x.beginPath();x.arc(p[0],p[1],20+rg*26,0,7);x.stroke();x.globalAlpha=al}}
  tubeHand(hx,hy,.95,pr);x.restore()}
+{const _fin=finish;finish=function(w){const was=!S||S.over;_fin(w);if(!was&&S&&S.mode===2&&w&&S.over)gameT=-M2_END_DL}}
 registerMode({id:2,levels:20,bossAt:n=>[5,10,15,20].includes(n),start:(n,keep)=>{mode=2;newLevel(n,keep);m2TutInit()},pointer:(px,py)=>m2TutPointer(px,py)});
 // ==== file: src/mode3_pair.js ====
 // ==== mode3_pair.js — 게임③ «짝 맞추기»(통 정렬): 풀이기·장 생성·탭·되돌리기·힌트·그리기 ====
@@ -2577,6 +2642,8 @@ let last=performance.now();(function loop(t){requestAnimationFrame(loop);try{if(
 document.addEventListener('visibilitychange',()=>{last=performance.now();try{if(document.hidden){AMB.pause();appPause()}else{inputReset();if(ambEver&&!muted&&state!=='md')amb()}}catch(e){}}); // 숨김: 배경음 멈춤+놀이 중이면 일시정지(설정 창). 복귀: 눌린 입력 정리 후 배경음 한 번만 다시(amb 가 중복 재생을 막는다·거부되면 다음 입력 때 재시도)
 window.__dbg={
  frameStep,FRAME_CAP,SUB_MAX,SFX_TRIM,SFX_JIT,SFX_GAP,SFX_MAXC,DUCK,POOL,bgmVol,ambVol,wantBgm,wantAmb,duckStep,get duckF(){return duckF},get BGM(){return BGM},get AMB(){return AMB},get muted(){return muted},
+ // 소리 디테일패스22(S1~S5·S7)
+ SND_SET,MIX,DUCK_EV,chainRate,chainVol,sfxPlan,sfxFile,SFX_AUD_MAX,SFXV,bgmFile,WABgm,tenseStep,BGMS,get bgmKey(){return bgmKey},get m1Tense(){return m1Tense},get BGM_FILE(){return BGM_FILE},set BGM_FILE(v){BGM_FILE=v},get BGM_WA(){return BGM_WA},set BGM_WA(v){BGM_WA=!!v},amb,ambSync,
  pickGame,startStage,goGames,cardRect,chRect,chOpen,GBTN,GB,starsOf,NLV,get selMode(){return selMode},get lastGame(){return lastGame},
  get bandOn(){return bandOn},DOCK_Y,tubeRect,BKY,MISSY,tubeUndo,tubeLevelRestart,slotReturn,nextLevel,retryLevel,HT,H,BAND,gamesPointer,wouldMatch,pkl,
  PERKS,PF_N,PF_OFF,PF_STEP,PF_CD,PF_WAIT,AUTO_IV,AUTO_DELAY,get AUTO_EASE(){return AUTO_EASE},set AUTO_EASE(v){AUTO_EASE=v},aimAng,LOCK_STICKY_DEG,
@@ -2589,7 +2656,7 @@ window.__dbg={
  spKinds,spPlan,SP_ICE_T,SP_BOMB_R,SP_N,get sAng(){return sAng},get cshAmp(){return cshAmp},fireNow,aimAng,aimVec,JOY_DEAD,JOY_R,JOY_T,FIRE_R,FIRE_T,
  SWP_T,SWP_R,get CTL(){return CTL},get joy(){return joy},get fireP(){return fireP},get swapP(){return swapP},ASSIST_DEG,ASSIST_W,
  get joyHintDone(){return joyHintDone},get lastAng(){return lastAng},set lastAng(v){lastAng=v},tubeCheckStuck,tmoves,tapply,FALL_IV,FALL_BURST,
- FALL_TWO,FALL_SIM,FALL_SPD,M2_HEAD,M2_PACE,M2_ACC,m2Pace,m2Eval,m2Resolve,m2SetPace,M2_CD,M2_FIRE,slotX:i=>dx(i),DYV:DY,fallLevel,FYV:BKY,tick,get LEN(){return LEN},get gameT(){return gameT},
+ FALL_TWO,FALL_SIM,FALL_SPD,M2_HEAD,M2_PACE,M2_ACC,M2_WAIT,M2_CH,M2_STUN_T,M2_STUN_CD,M2_BOSS_N,M2_BOSS_T,M2_END_DL,m2Pace,m2Eval,m2Resolve,m2SetPace,M2_CD,M2_FIRE,slotX:i=>dx(i),DYV:DY,fallLevel,FYV:BKY,tick,get LEN(){return LEN},get gameT(){return gameT},
  get reload(){return reload},tubeHint,tubeTap,solveTubes,pop,castDir,aimDir,liveCols,SP,fireAt,cannonTap,COLX,COLY,tubeLevel,get S(){return S},
  get state(){return state},navBack,histArm,get histOn(){return histOn},inputReset,appPause,get ambOn(){return ambOn},recMerge,CLK_BACK,startMode,tubePick,fallTap,at,get ammo(){return ammo},bucketX,beginGame,newLevel,pointer,draw,setMuted:m=>{muted=m},slotOf,
  slotPos,land,setPath,zumaLevel,startChapter,useItem,zpts,resamp,ZL,get SX(){return SX},get SY(){return SY},get foxAng(){return foxAng},
