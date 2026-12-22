@@ -16,6 +16,7 @@
 
 const MODES={};function registerMode(d){MODES[d.id]=d;if(d.levels>0&&d.id>=1&&d.id<=4)NLV[d.id]=Math.min(99,d.levels|0)} // 모드 등록 표: {id, start(n,keep), pointer(px,py,e), tick?(dt), draw?(), levels?(장 수 — 없으면 NLV 기본값)} — 각 모드 파일이 끝에서 호출. ①②는 공용 사슬 흐름이라 tick·draw 가 없다
 const A='img/',SN='snd/';
+if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(a,b,w,h,r){let q=Array.isArray(r)?r[0]:(r||0);q=Math.max(0,Math.min(q,Math.abs(w)/2,Math.abs(h)/2));this.moveTo(a+q,b);this.arcTo(a+w,b,a+w,b+h,q);this.arcTo(a+w,b+h,a,b+h,q);this.arcTo(a,b+h,a,b,q);this.arcTo(a,b,a+w,b,q);this.closePath()}; // 옛 브라우저(Chrome 98↓·Safari 15↓)에 roundRect 가 없으면 화면이 멈추던 문제(12/22)
 let x=document.getElementById('c').getContext('2d');const cv=document.getElementById('c'),W=540,H=960,BAND=200,HT=H+BAND; // H=놀이판 높이(길·여우·구멍·HUD 좌표 그대로), BAND=컨트롤 전용 띠(2026-12-19: 컨트롤을 놀이판 밖으로) → 캔버스 논리 높이 HT=1160
 let lowMode=!window.__manual&&/Android|iPhone|Mobi/i.test(navigator.userAgent||"")&&((navigator.hardwareConcurrency||8)<=6||(navigator.deviceMemory||8)<=4),lowF=false,lowRing=[],lowSum=0,lowGood=0,lowOffAt=-1e9,lowNeed=180,lowT0=0; // 저사양 자동 모드: 최근 60프레임 평균이 28ms 를 넘으면 켜서(그림자·장식 입자·빛 번짐 생략, 입자 절반) 평균 20ms 아래가 3초 이어지면 끈다(금방 다시 켜졌으면 10초). 시험(__manual)에서는 lowF 만 따른다. 판정·타이밍은 dt 기반이라 영향 없음
 (function(){const d=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'shadowBlur');if(d&&d.get&&d.set)Object.defineProperty(x,'shadowBlur',{get(){return d.get.call(this)},set(v){d.set.call(this,lowMode?0:v)},configurable:true})})();
@@ -128,14 +129,14 @@ function pointer(e){if(rotOn)return;const r=cv.getBoundingClientRect(),px=(e.cli
  if(hitBack(px,py,1)){exitTry('back');return} // 왼쪽 위 ◀ : 장 선택으로(진행이 있는 판은 «나갈까요?» 확인)
  if(hitGB(px,py)){exitTry('games');return} // 타일 아이콘: 게임 고르기로
  if(S.over){const dl=S.mode===1&&S.win?.9:0;if(gameT>dl+.4){if(rwResTap(px,py))return;const bt=resBtn(px,py);if(!bt)return;if(rwResGuard())return;if(bt==='A'){if(!enGate())return;retryLevel();tapLock=performance.now()+450;return}if(bt==='L'||(S.win&&S.lv>=NLV[S.mode])){selMode=S.mode;state='select';selSeen=false;return}if(!enGate())return;if(S.win)nextLevel();else retryLevel();tapLock=performance.now()+450}return}
- if(performance.now()<tapLock)return; // 결과창을 연달아 탭해도 새 장의 첫 탭이 하트를 깎지 않게
+ if(performance.now()<tapLock&&!(S.mode===1&&Math.hypot(px-CTL.jx,py-CTL.jy)<JOY_T))return; // (조이스틱 자리는 잠그지 않음 — 결과·퍼크 직후 엄지를 올려도 반응, 12/22) 결과창을 연달아 탭해도 새 장의 첫 탭이 하트를 깎지 않게
  (MODES[S.mode]||MODES[2]).pointer(px,py,e)} // 모드별 입력은 각 모드 파일이 registerMode 로 등록한 pointer(px,py,e)
 function resAgain(){return !!(S&&S.over&&S.win&&((S.stars||S.hearts||0)<3))} // 별 3개를 못 딴 장은 «같은 장 다시» ↻ 를 R 옆에 둔다
 const RES_HY=[565,645],RES_AX=[398,478]; // 터치 영역(그림은 그대로): 세로 80논리(360폭에서 44px), ↻ 는 가로 80 — R 쪽은 R·A 사이 중간선(398)에서 가른다
 const RES_L=[60,568,190,74],RES_R=[270,568,210,74],RES_L2=[60,568,140,74],RES_R2=[200,568,204,74],RES_A=[404,568,56,74],RES_VL=[84,568,166,74],RES_VR=[270,568,188,74],RES_VL2=[84,568,112,74],RES_VR2=[202,568,196,74]; // 결과 화면 버튼 사각형(L 장 선택, R 다음/다시, A ↻ 같은 장 다시 — A 가 있을 땐 L·R 이 조금 좁아진다). A 탭 영역 56x74
 function resBtn(px,py){if(py<RES_HY[0]||py>RES_HY[1])return null;if(resAgain()){if(px>=RES_AX[0]&&px<=RES_AX[1])return 'A';return px>=RES_L2[0]&&px<=RES_L2[0]+RES_L2[2]?'L':px>=RES_R2[0]&&px<=Math.min(RES_R2[0]+RES_R2[2],RES_AX[0]-1)?'R':null}return px>=60&&px<=250?'L':px>=270&&px<=480?'R':null}
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('pointerdown',e=>{if(rotOn)return;if(e.pointerType==='mouse'&&e.button!==0)return;const m1=state==='play'&&S&&(S.mode===1||S.mode===2||S.mode===4)&&!S.over;if(e.pointerType!=='mouse'&&e.isPrimary===false&&!m1)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}press=toXY(e);{const n=performance.now();if((state!=='play'||(S&&S.over))&&n-_lt>90){_lt=n;uiPress()}}pointer(e)}); // 모드①(발사 버튼)·②(대포)·④(통) 플레이 중에는 둘째 손가락도 받는다 — 두 엄지로 빠르게 탭하는 게임이라 첫 손가락이 아직 안 떨어졌어도 다음 탭이 사라지면 안 된다. ③은 드래그 선택이라 첫 손가락만
+cv.addEventListener('pointerdown',e=>{if(rotOn)return;if(e.pointerType==='mouse'&&e.button!==0)return;const m1=(state==='play'&&S&&((S.mode===2||S.mode===4)&&!S.over||S.mode===1))||state==='perk';if(e.pointerType!=='mouse'&&e.isPrimary===false&&!m1)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}press=toXY(e);{const n=performance.now();if((state!=='play'||(S&&S.over))&&n-_lt>90){_lt=n;uiPress()}}pointer(e)}); // 모드①(발사 버튼)·②(대포)·④(통) 플레이 중에는 둘째 손가락도 받는다 — 두 엄지로 빠르게 탭하는 게임이라 첫 손가락이 아직 안 떨어졌어도 다음 탭이 사라지면 안 된다. ③은 드래그 선택이라 첫 손가락만
 function toXY(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*HT]}
 cv.addEventListener('pointermove',e=>{if(selDrag&&e.pointerId===selDrag.id){const q=toXY(e);selDragMove(q[0],q[1]);return}if(tapP&&e.pointerId===tapP.id){const q=toXY(e);tapMove(q[0],q[1]);return}if(!joy||e.pointerId!==joy.id)return;const q=toXY(e);joyMove(q[0],q[1])});
 cv.addEventListener('pointerup',e=>{press=null;if(selDrag&&e.pointerId===selDrag.id){selEnd(true);return}ctlUp(e.pointerId,e)});
@@ -1059,7 +1060,7 @@ function chainTick0(dt){const B=S.balls;
    const rc=!!rb&&!magnet&&!(S.mode===1&&(S.iceT>0||S.backT>0));if(rc)target=-rb.rcV*Math.min(1,rb.rcT/RC_EASE); // 모드②: 끝 구간 감속 없음(대포는 사슬을 멈추지 못하게 일정 속도) // 맨 뒤 조각만 위치 곡선 속도로 전진, 앞 조각은 정지
    let ac=S.mode===1?ACC1:S.mode===2?m2Pace(S.lv,{d:B[s].d}).acc:ACC;if(rc)ac=CATCH_A;if(!magnet&&gi>0&&!rc&&!(S.mode===1&&S.backT>0)&&!(S.mode===1&&S.iceT>0)){const gd=Math.max(0,B[G[gi-1][1]].d-SP-B[s].d);target=Math.max(target,Math.min(CATCH_V,CATCH_B+gd*CATCH_K));ac=CATCH_A}
    if(v<target)v=Math.min(target,v+ac*dt);else if(v>target)v=Math.max(target,v-DEC*dt)}
-  let mv=v*dt;if(S.mode===2&&mv<0&&(rb||magnet)&&gi<G.length-1){const sp2=B[e].d-SP-B[e+1].d;mv=Math.max(mv,-Math.max(0,sp2))} // 후퇴 중인 덩어리의 꼬리는 뒤 덩어리 머리에 닿는 자리에서 멈춤(프레임이 길 때 파고들어 구슬이 겹쳐 보이던 것 — 디테일18)
+  let mv=v*dt;if(S.mode===2&&mv<0&&gi<G.length-1){const sp2=B[e].d-SP-B[e+1].d;mv=Math.max(mv,-Math.max(0,sp2))} // 후퇴 중인 덩어리의 꼬리는 뒤 덩어리 머리에 닿는 자리에서 멈춤(프레임이 길 때 파고들어 구슬이 겹쳐 보이던 것 — 디테일18)
   if(gi>0&&mv>0){const room=B[G[gi-1][1]].d-SP-B[s].d;if(mv>room)mv=Math.max(0,room)} // 모드①②: 따라붙는 조각은 앞 조각에 닿는 자리에서 멈춤(파고든 뒤 되돌리면 보이는 겹침)
   for(let j=s;j<=e;j++){B[j].v=v;B[j].kb=kb;B[j].d+=mv}}
  for(let i=1;i<B.length;i++)if(B[i].gap){const sp=B[i-1].d-SP-B[i].d;if(sp<=0)mergeAt(i,sp);else B[i].gl=Math.max(B[i].gl||0,sp)}
@@ -1391,7 +1392,7 @@ function lockCone(){return LOCK_CONE_DEG>0?LOCK_CONE_DEG+AIM_DEG*pkl('aim')+ftAs
 function slotMatch(h){const sl=h&&slotOf(h);if(!sl)return false;for(const i of [0,1])if(S.qs[i]||runIf(S.balls,sl.idx,sl.kind,S.q[i])>=2)return true;return false} // 이 접촉으로 끼우면 입에 문 공·업은 공 중 하나가 같은 색 2개 이상을 잇나(특수 구슬은 늘)
 function qOK(b){return !!(S.qs[0]||S.qs[1]||b.c===S.q[0]||b.c===S.q[1])} // (시험·표시용) 이 공이 후보 색인가
 function lockTarget(b,dx,dy){const p=at(b.d),ox=p[0]-SX,oy=p[1]-SY,nx=-dy,ny=dx,k=ox*nx+oy*ny,lim=LOCK_SIDE*SP;let e=Math.max(-lim,Math.min(lim,k));if(Math.abs(e)<LOCK_SIDE_MIN*SP)e=(k<0?-1:1)*LOCK_SIDE_MIN*SP;return Math.atan2(-(p[1]-ny*e-SY),p[0]-nx*e-SX)} // 공 b 의 가장자리(조이스틱이 가리킨 쪽) 방향
-function lockEval(b,dx,dy){const g=lockTarget(b,dx,dy),h=castDir(Math.cos(g),-Math.sin(g),0);return h?{g,h,m:slotMatch(h)}:null}
+function lockEval(b,dx,dy){const g=lockTarget(b,dx,dy),h=castDir(Math.cos(g),-Math.sin(g));return h?{g,h,m:slotMatch(h)}:null} // 12/22: 락 후보를 «첫 접촉(0)» 이 아니라 실제 발사와 같은 관통 건너뛰기로 계산
 let aimMemoOn=false,aimMemo=null; // 그리기 단계에서만(그동안 구슬·입력이 안 바뀜) aimAng 결과를 한 번만 계산 — 한 프레임에 4번 불려 락 후보 평가(lockEval→castDir·slotOf)를 4배로 하던 것. 같은 입력 각·탭 상태면 첫 호출 값과 항상 같다(스티키가 첫 호출에서 이미 반영됨)
 function aimAng(){if(aimMemoOn){const a0=joy?sAng:lastAng;if(aimMemo&&aimMemo.a===a0&&aimMemo.tp===tapP)return aimMemo.v;const v=aimAng0();aimMemo={a:a0,tp:tapP,v};return v}return aimAng0()}
 function aimAng0(){const a=joy?sAng:lastAng;if(!S||S.mode!==1||S.over){LK.b=LK.tb=null;return a}if(tapP)return tapAngNow();const cone=lockCone();if(cone<=0){LK.b=LK.tb=null;return a}if(!joy)LK.tb=null;
@@ -1866,6 +1867,7 @@ function tmoves(t,ice){const m=[],fz=tfz(t,ice);let e0=-1;for(let f=0;f<t.length
   let eSeen=false;for(let to=0;to<t.length;to++){if(to===f)continue;const B2=t[to];if(fz&&fz.indexOf(to)>=0)continue;if(B2.length>=TC)continue;if(B2.length&&B2[B2.length-1]!==c)continue;if(!B2.length){if(g===A2.length||eSeen)continue;eSeen=true}m.push([f,to,Math.min(g,TC-B2.length)])}}return m} // 빈 통은 가장 앞 하나만 목적지로(같은 결과 중복 제거)
 function tapply(t,f,to,k){const nt=t.map(a=>a.slice());for(let q=0;q<k;q++)nt[to].push(nt[f].pop());return nt}
 function tsolved(t){return t.every(a=>!a.length||tcomp(a))}
+function tkeyP(t,ice){const fz=tfz(t,ice);return t.map((a,i)=>(fz&&fz.indexOf(i)>=0?'*':'')+a.join('')).join('|')} // 위치까지 구분하는 키(힌트가 «통 번호가 다른 같은 모양» 상태를 같은 것으로 보고 둘 수 없는 수를 가리키던 버그 수정, 12/22)
 function tkey(t,ice){const fz=tfz(t,ice);return t.map((a,i)=>(fz&&fz.indexOf(i)>=0?'*':'')+a.join('')).sort().join('|')}
 // 풀이기 ①: 깊이 우선(완전 탐색) — 한도를 넘으면 «불가»가 아니라 null + solveStopped. «막힘(풀이 불가)» 판정은 이쪽만 쓴다
 let solveStopped=false;
@@ -1962,7 +1964,7 @@ function tubeHid(i,k){if(!S.fl)return false;for(const o of S.fl)if(o.to===i&&o.i
 function tubeSnap(i){if(!S.fl)return;for(const o of S.fl)if(o.to===i||i<0){tubeLand(o)}S.fl=S.fl.filter(o=>!(o.to===i||i<0))} // 날아가는 중인 공이 있는 통에서 바로 다시 꺼내면 먼저 내려놓는다
 // ---- 입력 ----
 function tubeTipOff(){if(S.tip){S.tip=null;lsSet('cs_m3tip','1')}} // 처음 하는 사람용 손가락 힌트: 첫 탭이 들어오면 사라지고 다시는 안 나온다
-function tubeTap(px,py){tubeTipOff();if(py>H+8){if(px<W/3){tubeUndo()}else if(px<2*W/3){tubeHint()}else{tubeLevelRestart()}return} // 아래 버튼 3개: 되돌리기·힌트·다시 시작
+function tubeTap(px,py){tubeTipOff();if(py>H+8){if(Math.abs(py-(H+BAND/2+2))>46)return;if(px<W/3){tubeUndo()}else if(px<2*W/3){tubeHint()}else if(S.hist.length||S.stuck){tubeLevelRestart()}return} // 아래 버튼 3개: 되돌리기·힌트·다시 시작
  for(let i=0;i<S.tubes.length;i++){const r=tubeRect(i);if(px>r.x-10&&px<r.x+r.w+10&&py>r.y-44&&py<r.y+r.h+12){tubePick(i);return}}if(S.sel>=0)play('hit_1',.15,1);S.sel=-1}
 function tubeStarCheck(prev,now){ // 별 기준을 넘는 순간 별이 하나 «툭» 떨어진다(되돌려 다시 안으로 들어오면 별이 «팡» 돌아옴)
  for(const [g,lim,sx] of [[3,S.s3,206],[2,S.s2,382]]){
@@ -1970,12 +1972,12 @@ function tubeStarCheck(prev,now){ // 별 기준을 넘는 순간 별이 하나 �
   else if(prev>lim&&now<=lim){S.spT[g]=0;play('hit_1',.3,1.7)}}}
 function tubeToast(txt,col){S.toast={txt,t:0,col:col||'#fff6d8'}}
 function tubeFz(){const fz=tfz(S.tubes,S.ice);return fz||[]}
-function tubePathMap(){const m=new Map();let t=S.start.map(a=>a.slice());for(const [f,to] of S.sol){m.set(tkey(t,S.ice),[f,to]);t=tpush(t,f,to)}return m}
+function tubePathMap(){const m=new Map();let t=S.start.map(a=>a.slice());for(const [f,to] of S.sol){m.set(tkeyP(t,S.ice),[f,to]);t=tpush(t,f,to)}return m}
 function tubeHint(){if(S.over)return;if(S.hint){S.hint.t=0;play('hit_1',.2,1.5);return} // 힌트가 이미 떠 있으면 다시 눌러도 횟수를 깎지 않고 맥박만 다시(연타로 3개가 한꺼번에 사라지던 버그)
  if(S.hints<=0){tubeToast('힌트를 다 썼어요');return}
  // ① 저장된 풀이 위에 있으면 바로(정확·즉시) ② 아니면 풀이기(A*)로 계산 — 빈 통 1개짜리 큰 판은 오래 걸려 시간을 더 줌 ③ 못 찾으면 «되돌려 보세요»(풀이 불가 선언은 아님)
- if(!S.pathMap)S.pathMap=tubePathMap();let mv=S.pathMap.get(tkey(S.tubes,S.ice));
- if(!mv){const e1=S.emp<=1,sol=solveTubes(S.tubes.map(a=>a.slice()),400000,e1?1800:450);if(sol&&sol.length)mv=sol[0]}
+ if(!S.pathMap)S.pathMap=tubePathMap();let mv=S.pathMap.get(tkeyP(S.tubes,S.ice));
+ if(!mv){const e1=S.emp<=1,sol=solveTubes(S.tubes.map(a=>a.slice()),400000,e1?900:350);if(sol&&sol.length)mv=sol[0]}
  if(!mv){tubeToast('길을 못 찾았어요 · 되돌려 보세요','#ffd0d8');play('hit_1',.2,.7);return}
  const sol=[mv];
  S.hint={f:sol[0][0],to:sol[0][1],t:0};S.hints--;S.sel=-1;play('hit_1',.3,1.5)}
@@ -2073,7 +2075,7 @@ function tubeHand(px,py,s,press){x.save();x.translate(px,py);x.scale(s*(1-.1*pre
 function m3TutDone(){try{const o=JSON.parse(lsGet('cs_tut')||'{}');return !!(o&&o.m3)}catch(e){return false}}
 function m3TutMark(){let o={};try{o=JSON.parse(lsGet('cs_tut')||'{}')||{}}catch(e){o={}}if(!o||typeof o!=='object')o={};o.m3=1;lsSet('cs_tut',JSON.stringify(o));lsSet('cs_m3tip','1')}
 function m3TutInit(){if(!window.__manual&&!m3TutDone()&&S.sol&&S.sol.length){S.tip=null;S.tut={t:0,step:0}}else S.tut=null}
-function m3TutMove(){if(!S.pathMap)S.pathMap=tubePathMap();return S.pathMap.get(tkey(S.tubes,S.ice))||null} // 풀이 위의 다음 한 수 [from,to](없으면 안내 없음)
+function m3TutMove(){if(!S.pathMap)S.pathMap=tubePathMap();return S.pathMap.get(tkeyP(S.tubes,S.ice))||null} // 풀이 위의 다음 한 수 [from,to](없으면 안내 없음)
 function m3TutTick(dt){const tt=S.tut;if(!tt)return;tt.t+=dt;const mv=m3TutMove(),st=mv&&S.sel===mv[0]?1:0;if(st!==tt.step){tt.step=st;tt.t=0}}
 function m3TutPointer(px,py){const tt=S.tut,m0=S.moves;tubeTap(px,py);if(!tt||S.tut!==tt)return;if(S.moves>m0){S.tut=null;m3TutMark()}else tt.t=.6} // 옮겨지면 안내 끝(저장), 아니면 벌 없이 같은 곳을 처음부터 다시 가리킴
 // 규칙 그림판(디테일패스16): 글자 없이 «병을 탭(손) → 다른 병에 부으면(화살표) 같은 색끼리 쌓임(✓)». 첫 판 안내가 켜져 있는 동안(첫 이동 전)만 위쪽 빈자리에 뜬다.
