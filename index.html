@@ -51,8 +51,8 @@ function play(n,v=1,rate=1){if(muted)return;try{const P=POOL[n];if(!P)return;con
 function duckStep(){const now=performance.now();const f=now<duckUntil?duckLvl:Math.min(1,duckLvl+(now-duckUntil)/400*(1-duckLvl));if(f===duckF)return;duckF=f;if(bgmPlayOn&&BGM)try{BGM.volume=bgmVol()}catch(e){}} // BGM 덕킹: 큰 소리 직후 낮췄다가 .4초에 걸쳐 복귀
 function unlockAudio(){if(audioUnlocked)return;audioUnlocked=true;try{for(const n in POOL)for(const a of POOL[n]){a._u=true;a.muted=true;const done=()=>{try{a.pause();a.currentTime=0}catch(e){}a.muted=false;a._u=false};let r;try{r=a.play()}catch(e){done();continue}if(r&&r.then)r.then(done,()=>{done();audioUnlocked=false});else done()}}catch(e){}}
 let ambOn=false,ambEver=false,bgmPlayOn=false;
-function ambVol(){return muted?0:(bgmOn?.12:.22)}
-function bgmVol(){return(muted||!bgmOn)?0:.24*duckF}
+function ambVol(){return muted?0:(bgmOn?.05:.22)} // 12/22: 배경 바람·풀 소리가 음악보다 크게 들린다는 지적(BGM 에너지가 800Hz 아래에 99%라 폰 스피커에선 거의 안 들림) → 음악이 있을 땐 자연음을 .12→.05
+let bgmRamp=1;function bgmVol(){return(muted||!bgmOn)?0:.42*duckF*bgmRamp} // 음악 .24→.42(폰 스피커에서 들리게), 곡이 바뀔 땐 bgmRamp 로 부드럽게
 let bgmWarm=0;function amb(){ambEver=true;if(!bgmWarm){bgmWarm=1;setTimeout(()=>{try{const q=bgmGet('play');if(q.preload!=='auto'){q.preload='auto';q.load()}}catch(e){}},2500)} // 놀이 음악(840KB)을 첫 입력 2.5초 뒤 미리 받아 첫 판 시작 때 끊김·지연이 없게
  if(!ambOn&&!document.hidden&&state!=='md'&&!muted){ambOn=true;try{AMB.loop=true;AMB.volume=ambVol();const r=AMB.play();if(r&&r.catch)r.catch(()=>{ambOn=false})}catch(e){ambOn=false}}bgmStart()}
 function bgmStart(){if(!ambEver||bgmPlayOn||document.hidden||state==='md'||muted||!bgmOn)return;bgmPlayOn=true;try{BGM.loop=true;BGM.volume=bgmVol();const r=BGM.play();if(r&&r.catch)r.catch(()=>{bgmPlayOn=false})}catch(e){bgmPlayOn=false}}
@@ -61,7 +61,8 @@ const AMB_BG={'bg_1.jpg':'meadow','bg_2.jpg':'autumn','bg_3.jpg':'snow','bg_4.jp
 function wantAmb(){if(state!=='play'||!S)return 'hub';if(isBoss(S.mode,S.lv))return 'boss';try{const t=THEMES[themeFor(S.mode,S.lv)];return AMB_BG[t&&t.bg]||'hub'}catch(e){return 'hub'}}
 function wantBgm(){if(state!=='play'||!S)return 'hub';return isBoss(S.mode,S.lv)?'boss':'play'}
 function ambSync(){duckStep();if(!ambEver)return;const w=wantAmb();if(w!==ambKey){const old=AMB;ambKey=w;AMB=ambGet(w);try{old.pause()}catch(e){}ambOn=false;AMB.volume=ambVol();try{AMB.currentTime=0}catch(e){}if(!muted)amb()}
- const wb=wantBgm();if(wb!==bgmKey){const oldB=BGM;bgmKey=wb;BGM=bgmGet(wb);try{oldB.pause()}catch(e){}bgmPlayOn=false;BGM.volume=bgmVol();try{BGM.currentTime=0}catch(e){}bgmStart()}}
+ const wb=wantBgm();if(wb!==bgmKey){const oldB=BGM;bgmKey=wb;BGM=bgmGet(wb);bgmPlayOn=false;bgmXfade(oldB,BGM)}}
+function bgmXfade(oldB,newB){let t=0;const v0=oldB.volume;bgmRamp=0;try{newB.currentTime=0}catch(e){}bgmStart();if(!bgmPlayOn){try{oldB.pause()}catch(e){}bgmRamp=1;return}const iv=setInterval(()=>{t+=50;const k=Math.min(1,t/700);bgmRamp=k;try{newB.volume=bgmVol();oldB.volume=Math.max(0,v0*(1-k))}catch(e){}if(k>=1){clearInterval(iv);try{oldB.pause()}catch(e){}}},50)} // 곡이 바뀔 때(허브↔놀이↔보스) 끊지 않고 .7초 동안 부드럽게 교차
 function setMute(m){muted=m;lsSet('cs_mute',m?'1':'0');for(const k in AMBS){AMBS[k].volume=ambVol();if(m)try{AMBS[k].pause()}catch(e){}}for(const k in BGMS){BGMS[k].volume=bgmVol();if(m)try{BGMS[k].pause()}catch(e){}}if(!m&&ambEver)amb()}
 function setBgm(b){bgmOn=!!b;lsSet('cs_bgm',bgmOn?'1':'0');for(const k in AMBS)AMBS[k].volume=ambVol();for(const k in BGMS){BGMS[k].volume=bgmVol();if(!bgmOn)try{BGMS[k].pause()}catch(e){}}if(bgmOn&&!muted&&ambEver)bgmStart()}
 // 진동(2026-12-19): 설정 cs_vib(기본 켜짐). 모든 진동은 haptic(pattern) 으로만 — 꺼져 있거나 기기가 navigator.vibrate 를 지원하지 않으면 아무 일도 없다. 지원 안 하는 기기(iOS 사파리 등)에는 버튼도 그리지 않는다
@@ -1933,9 +1934,9 @@ const TUBE_LV=[
  {tc:5,nc:5,m:2,e:2,ice:[],mys:[1,4],par:36,s3:44,s2:62,tubes:["21142","12204","32414","00420","13104","03331","30241","10324","33200","43241","",""],sol:"0a10313a0350602692797a75171a214247412b3b83284204802862606356751792909829"},
  {tc:5,nc:5,m:2,e:2,ice:[2],mys:[3],par:38,s3:46,s2:65,tubes:["32040","23310","22031","32243","14141","32140","20342","10102","13034","44401","",""],sol:"0a1a41040a5a60561531707a272183972902809869608680583b35034b484b74605670151647"},
  {tc:5,nc:4,m:2,e:2,ice:[],mys:[],par:23,s3:28,s2:40,tubes:["11222","01331","20102","33323","01033","10011","00322","20312","",""],sol:"0810283138432420246272706746541914157957457427"},
- {tc:5,nc:5,m:2,e:1,ice:[],mys:[],par:37,s3:45,s2:63,tubes:["03321","30223","40020","44030","43312","32412","41244","11200","13413","24101",""],sol:"0a404a14515a65849a29267276787a07173130131031536586919698590520284284826846"},
+ {tc:5,nc:5,m:2,e:2,ice:[],mys:[],par:37,s3:45,s2:63,tubes:["03321","30223","40020","44030","43312","32412","41244","11200","13413","24101","",""],sol:"0a404a14515a6506808a9a3930939b59152171727b07104184818b28686b96595725243534"},
  {tc:5,nc:5,m:2,e:1,ice:[8],mys:[],par:40,s3:48,s2:68,tubes:["04131","43212","21243","21243","04040","32043","04311","30312","34410","02210",""],sol:"0a206a060a0240909a19797137434057450420302312136160868258652632369359521581787978"},
- {tc:5,nc:5,m:2,e:1,ice:[],mys:[1,7],par:39,s3:47,s2:67,tubes:["43034","30420","24121","11133","13023","13200","44040","20432","10132","22414",""],sol:"0a40749a2982787a175725929a1949646a64618636232812414648745705040520271251858258"},
+ {tc:5,nc:5,m:2,e:2,ice:[],mys:[4,8],par:40,s3:48,s2:68,tubes:["24310","13013","14432","03332","11030","43122","14024","12240","10234","40402","",""],sol:"0a4a1401404a141a0160267a70372380979b929b0950545825606b6526726786828b78171836373b"},
  {tc:5,nc:5,m:2,e:1,ice:[3],mys:[0],par:40,s3:48,s2:68,tubes:["31301","31114","01232","02434","12044","23020","20434","21314","01320","24403",""],sol:"4a1a01045425026a7a07205260363036853843849839538578757874679697498486185125286256"},
  {tc:5,nc:5,m:2,e:1,ice:[3,6],mys:[0,2],par:41,s3:50,s2:70,tubes:["14140","12312","32401","03214","30042","41023","23031","21342","04430","21304",""],sol:"0a8a5815212a0210812842525a050450858a4838639894696416717879371371276236939169364346"}];
 // ==TABLE-END==
