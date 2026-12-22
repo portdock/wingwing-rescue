@@ -50,7 +50,7 @@ function lsBlocked(){if(LSB===null){try{localStorage.setItem('cs_p','1');localSt
 const SND_SET='v12b'; // 'v12b' = 음악만 v12(곡 8개, 12/22 측정으로 직접 고름 — 폰 스피커 대역에 선율, 곡별 모드 전용) · 효과음·자연음은 옛 녹음 그대로(v12 효과음은 «띵똥» 합성음·얇은 소리 판정이라 안 씀)
 let BGM_FILE={v11:{title:'hub',hub:'hub',m1:'play',m2:'play',m3:'play',m4:'play',boss:'boss',m1_tense:'play'},v12:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'},v12b:{title:'title',hub:'hub',m1:'m1',m2:'m2',m3:'m3',m4:'m4',boss:'boss',m1_tense:'m1_tense'}}[SND_SET]; // 논리 곡 → 파일 bgm_<값>.mp3. 아직 파일이 없는 곡은 기존 곡으로 폴백(같은 파일이면 곡 전환 없음)
 function bgmFile(k){return BGM_FILE[k]||BGM_FILE.hub}
-let SFX_VAR=SND_SET==='v12'?{pop_1:4,pop_3:4,pop_chain:4,cannon_fire:4,ball_insert:4,jelly_tap:4,slime_catch:4,slime_splat:4,ui_tap:4,glass_marble:3,star_get:3,heart_lost:3,boss_in:3,boss_hit:3,boss_down:3,hole_warn:2,jingle_win:2,jingle_lose:2}:{}; // S4 이름 → 변형 수(파일 <이름>_1..k.mp3). 같은 변형 연속 금지
+let SFX_VAR=SND_SET==='v12b'?{hit_1:5,kill_2:4,castle_hit:3}:SND_SET==='v12'?{pop_1:4,pop_3:4,pop_chain:4,cannon_fire:4,ball_insert:4,jelly_tap:4,slime_catch:4,slime_splat:4,ui_tap:4,glass_marble:3,star_get:3,heart_lost:3,boss_in:3,boss_hit:3,boss_down:3,hole_warn:2,jingle_win:2,jingle_lose:2}:{}; // S4 이름 → 변형 수(파일 <이름>_1..k.mp3). 같은 변형 연속 금지
 const MIX={bgm:SND_SET==='v11'?.42:.3,amb:.05,ambSolo:.22,xfade:.7,duck:{heart:[.45,.7],win:[.6,.5],lose:[.4,.9],reward:[.75,.4]},tense:[300,420,2.5]}; // S2 믹스 표 한 곳: 음악·자연음(음악 켬/끔)·곡 교차 초·덕킹[배율,유지초](사건별)·위기 음악[머리가 끝-300px 넘으면 켬, 끝-420px 아래로 물러나고 2.5초 지나면 끔]. 값은 듣기 페이지에서 고른 뒤 바꿈(문헌 기준 없음)
 const DUCK_EV={castle_hit:'heart',heart_lost:'heart',cheer:'win',jingle_win:'win',lose:'lose',jingle_lose:'lose',milestone:'reward',star_get:'reward'},DUCK={};for(const n in DUCK_EV)DUCK[n]=MIX.duck[DUCK_EV[n]];
 // S1 연쇄 소리 한 곳(Zuma 원작: 콤보당 +2반음·음량 min(1,.2n+.4), 요청서 확정 4단계 상한): n=0 이 기본음 → 1·1.122·1.26·1.414·1.587
@@ -86,7 +86,7 @@ AMB=ambGet('hub');BGM=bgmGet(bgmFile('hub')); // 배경 소리(자연음) + 배�
 function sfxFile(n){const k=SFXV[n];if(!k)return n;if(k===1)return n+'_1';sfxJ=(Math.imul(sfxJ,1664525)+1013904223)>>>0;const l=sfxLastV[n];let i=Math.floor(sfxJ/4294967296*(l===undefined?k:k-1));if(l!==undefined&&i>=l)i++;sfxLastV[n]=i;return n+'_'+(i+1)} // 라운드로빈: 자체 난수(sfxJ)로 고르되 바로 앞 변형은 빼고 — Math.random 안 씀
 let muted=lsGet('cs_mute')==='1',bgmOn=lsGet('cs_bgm')!=='0',audioUnlocked=false;
 // 효과음 규칙(디테일패스18 — 측정표 t57_snd.json·t_57_audio.py): ① SFX_TRIM = 파일 자체가 작은 소리의 음량 보정(hit_1 피크 -22dB·kill_2 -13dB 는 BGM 피크 -17dB 밑에 묻혔다) ② 같은 소리는 SFX_GAP 안에 또 오면 버림(연쇄 때 초당 수십 번 겹침 방지) ③ 동시에 SFX_MAXC 개 넘게 울리는 중이면 작은 소리(.5 미만)는 버림 ④ 반복 피로: SFX_JIT 만큼 재생 속도 ±변주(rate 가 정확히 1 인 호출만 — 음계(별 도장·콤보)는 그대로, kill_1 은 별 도장 음계라 제외; 자체 난수 — Math.random 을 쓰지 않아 게임 난수열 불변) + preservesPitch=false(안 끄면 rate 는 «빠르기»만 바뀌고 음높이는 그대로라 STAR_RATE·콤보 음계가 소용없었다) ⑤ 큰 소리(castle_hit·cheer·lose·milestone)는 BGM 을 잠깐 낮춤(DUCK)
-const SFX_TRIM={hit_1:3.4,kill_2:2.4},SFX_JIT={hit_1:.05,kill_2:.04,crit:.04},SFX_GAP=40,SFX_MAXC=8,sfxLast={};let sfxJ=20261221,duckLvl=1,duckUntil=0,duckF=1;
+const SFX_TRIM={},SFX_JIT={hit_1:.05,kill_2:.04,crit:.04},SFX_GAP=40,SFX_MAXC=8,sfxLast={};let sfxJ=20261221,duckLvl=1,duckUntil=0,duckF=1;
 function play(n,v=1,rate=1){if(muted)return;try{const now=performance.now(),lt=sfxLast[n];if(lt!==undefined&&now-lt<SFX_GAP)return;const P=POOL[sfxFile(n)];if(!P)return;
  let a=null;for(const e of P)if(!e._u&&(e.paused||e.ended)){a=e;break}
  if(!a)for(const e of P)if(!e._u&&(!a||e.currentTime>a.currentTime))a=e; // 다 쓰는 중이면 가장 오래 재생된 것을 처음부터
