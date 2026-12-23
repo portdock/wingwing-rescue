@@ -157,7 +157,7 @@ function goGames(){attendCheck();state='games';shots.length=0;fx.length=0;banner
 function rememberGame(m){lastGame=m;lsSet('cs_game',String(m))}
 function pickGame(m){if(!(m>=1&&m<=4))return false;mode=m;selMode=m;rememberGame(m);state='select';rsAsk=0;selSeen=false;shots.length=0;selTapT=performance.now()+90;return true}
 function lvStart(m,n,keep,o){MODES[m].start(n,keep,o);pgBase()} // 모드별 장 시작은 각 모드 파일이 registerMode 로 등록한 start(n,keep)
-function startStage(m,n){selSeen=false;mode=m;selMode=m;rememberGame(m);state='play';if(m===1){runLoad(n);if(RUN.pend!=null&&RUN.next===n&&openPerk(RUN.pend))return;newLevel(n,false)}else{runSoft();lvStart(m,n,false)}}
+function startStage(m,n){selSeen=false;mode=m;selMode=m;rememberGame(m);state='play';if(m===1){runLoad(n);if(RUN.pend!=null&&RUN.next===n&&openPerk(RUN.pend))return;if(rwStartPerkDue(n)&&openPerk(0))return;newLevel(n,false)}else{runSoft();lvStart(m,n,false)}}
 function startChapter(n){startStage(1,n)}
 function startMode(m){mode=m;state='play';if(m===1)runReset();else runSoft();lvStart(m,1,false)}
 function retryLevel(){if(mode===1)newLevel(S.lv,false);else lvStart(mode,S.lv,false,S.paceOpt?{pace:S.paceOpt}:undefined)} // M2-2: 페이싱 프로필(paceOpt)로 시작한 판은 다시 해도 같은 프로필
@@ -1678,7 +1678,7 @@ function perkPointer(px,py){if(performance.now()-PUI.at<500)return;if(px<130&&py
  for(let i=0;i<PUI.cards.length;i++){const c=perkCardRect(i);if(px>=c[0]&&px<=c[0]+c[2]&&py>=c[1]&&py<=c[1]+c[3]){perkChoose(i);return}}}
 function perkLines(t,fs,avail){x.font='900 '+fs+'px "Malgun Gothic",sans-serif';if(x.measureText(t).width<=avail)return [t];const w=t.split(' ');let best=[t],bd=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),wa=x.measureText(a).width,wb=x.measureText(b).width;if(Math.max(wa,wb)<bd){bd=Math.max(wa,wb);best=[a,b]}}return best} // 카드 설명: 한 줄에 안 들어가면 띄어쓰기에서 균형 있게 두 줄로
 function drawPerk(){x.fillStyle='rgba(42,29,18,.5)';x.fillRect(0,0,W,HT);backPill();
- txt('하나 골라요!',W/2,98,44,'#ffe36e','#6a4a2a');txt('장 '+PUI.lv+' 클리어!',W/2,132,22,'#fff6d8','#4a3020'); // 12/23 UI점검: 제목 끝 «!» 가 위쪽 톱니 버튼 밑에 들어가던 것 — 한 칸 내리고 줄임
+ txt('하나 골라요!',W/2,98,44,'#ffe36e','#6a4a2a');txt(PUI.lv>0?'장 '+PUI.lv+' 클리어!':'윙윙이 레벨 선물!',W/2,132,22,'#fff6d8','#4a3020'); // 12/23 UI점검: 제목 끝 «!» 가 위쪽 톱니 버튼 밑에 들어가던 것 — 한 칸 내리고 줄임
  const a=Math.min(1,PUI.t*4);
  for(let i=0;i<PUI.cards.length;i++){const p=PERKS.find(q=>q.id===PUI.cards[i]),c=perkCardRect(i),lv=pkl(p.id),mx=p.max||PERK_MAX,k=Math.min(1,Math.max(0,(PUI.t*4-i*.4))),y0=c[1]+(1-k)*40;x.globalAlpha=k;
   x.save();x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=16;x.shadowOffsetY=7;if(!nine('u_cc',c[0],y0,c[2],c[3],20))rr(c[0],y0,c[2],c[3],26,'#5a3a1e','#e0b878');x.restore();
@@ -2020,7 +2020,7 @@ function tubeIntro(lv,sp){return lv===1?'한 색씩 모아요':lv===11?'얼음 �
 function tubeLevel(lv,keep){const old=keep?S:null,sp=TUBE_LV[Math.max(1,Math.min(lv,TUBE_LV.length))-1];tsetTC(sp.tc);
  const tubes=sp.tubes.map(q=>q.split('').map(Number)),sol=[];for(let i=0;i<sp.sol.length;i+=2)sol.push([parseInt(sp.sol[i],16),parseInt(sp.sol[i+1],16)]);
  const hid=tubes.map((a,i)=>sp.mys.indexOf(i)>=0?Math.max(0,a.length-1):0);
- S={mode:3,lv,nc:sp.nc,emp:sp.e,tubes,sel:-1,moves:0,hist:[],over:false,win:false,score:old?old.score:0,hearts:0,sol,par:sp.par,s3:sp.s3,s2:sp.s2,hints:lv<=10?3:lv<=20?4:5,hint:null,start:tubes.map(a=>a.slice()),stuck:false,
+ S={mode:3,lv,nc:sp.nc,emp:sp.e,tubes,sel:-1,moves:0,hist:[],over:false,win:false,score:old?old.score:0,hearts:0,sol,par:sp.par,s3:sp.s3,s2:sp.s2,hints:(lv<=10?3:lv<=20?4:5)+(rwOn()?grGain(grLv(),0,-1).hint3:0),hint:null,start:tubes.map(a=>a.slice()),stuck:false,
   ice:sp.ice.slice(),mys:sp.mys.slice(),hid,hid0:hid.slice(),rec:null,bestM:tubeBestAll()[lv],revT:{},melt:{},fzPrev:null,toast:null,tw:{},snap:{},sd:[],spT:{},celP:{},sp:[],tip:(lv<=2&&lsGet('cs_m3tip')!=='1')?{t:0}:null,bri:0,ntot:Math.max(1,Math.round(tubes.reduce((q,a)=>q+a.length,0)/sp.tc))};
  fx.length=0;shots.length=0;gameT=0;banner={t:0,txt:'장 '+lv,sub:tubeIntro(lv,sp)}}
 // ==TABLE-BEGIN== (gen_m3.mjs 가 만든 표 — 직접 고치지 말 것. 장 n = 배열 n-1번)
@@ -2416,12 +2416,16 @@ const RW_CELLS=20,RW_CELL_AT=Array.from({length:RW_CELLS},(_,k)=>40+9*k),RW_SURP
 const RW_VAR2={h_sprout:['하늘빛','#5ac8ff'],t_balloon:['노란빛','#ffd23e'],n_medal:['금빛','#ffc21c'],n_heart:['분홍빛','#ff7ab6'],h_tophat:['푸른빛','#4a8cff'],n_gem:['푸른빛','#4aa8ff'],t_clover:['분홍빛','#ff8fc0'],h_pirate:['붉은빛','#ff5a4a'],t_star:['금빛','#ffc21c'],h_crown:['분홍빛','#ff7aa8']};
 const RW_BAG_MAX=5; // 윙윙이 보따리(12/23): 전구(힌트)·하트 방패를 판에서 모아 막혔을 때 쓴다. 상점·광고·재화 없음, 칸마다 최대 5개, 난이도 수치는 그대로(쓰는 것은 플레이어 선택·방패는 장마다 1번)
 function rwBagN(k){return(rwOn()&&RW&&RW.bag)?RW.bag[k]|0:0}
-function rwBagGive(k,o){const R=rw();if(!R||!R.bag||R.bag[k]>=RW_BAG_MAX)return false;R.bag[k]++;if(o){o.bag=o.bag||{b:0,s:0};o.bag[k]++}return true}
+const RW_BAG_CAP=8; // 저장 보정 상한(레벨 10 의 한도) — 실제 한도는 rwBagMax()
+function rwBagMax(){try{return rwOn()?grGain(grLv(),0,-1).bagMax:RW_BAG_MAX}catch(e){return RW_BAG_MAX}} // 12/23 성장 2단계: 윙윙이 레벨 2·6·10 에서 5→8
+function rwBagGive(k,o){const R=rw();if(!R||!R.bag||R.bag[k]>=rwBagMax())return false;R.bag[k]++;if(o){o.bag=o.bag||{b:0,s:0};o.bag[k]++}return true}
 function rwBagTake(k){const R=rw();if(!rwOn()||!R||!R.bag||R.bag[k]<=0)return false;R.bag[k]--;rwSave();return true}
-function rwShield(){ // 마지막 하트가 깨지는 순간 보따리의 하트 방패가 대신 막는다(장마다 1번). 호출한 쪽은 true 면 하트를 깎지 않는다
+function rwCheerOk(){try{return rwOn()&&S&&!S.over&&!S.cheerUsed&&grGain(grLv(),0,-1).cheer>0}catch(e){return false}} // 윙윙이 Lv4+: 장마다 «응원» 1번(보따리 없이)
+function rwShield(){ // 마지막 하트가 깨지는 순간 «응원»(Lv4+, 장마다 1번, 공짜) 또는 보따리의 하트 방패(장마다 1번)가 대신 막는다. 호출한 쪽은 true 면 하트를 깎지 않는다
+ if(rwOn()&&S&&S.hearts===1&&rwCheerOk()){S.cheerUsed=1;S.chN=(S.chN||0)+1;play('milestone',.8,1.3);fx.push({k:'txt',x:270,y:340,t:0,txt:'응원!',big:true});fx.push({k:'ring',x:W-238,y:35,c:'#ffc2d4',t:0});try{plAdd('cheer','m='+S.mode+' lv='+S.lv)}catch(e){}return true}
  if(!rwOn()||!S||S.shieldUsed||S.hearts!==1||rwBagN('s')<=0)return false;if(!rwBagTake('s'))return false;S.shieldUsed=1;S.shN=(S.shN||0)+1;
  play('milestone',.8,1.15);fx.push({k:'txt',x:270,y:340,t:0,txt:'방패!',big:true});fx.push({k:'ring',x:W-238,y:35,c:'#a8e4ff',t:0});return true}
-function rwShieldHud(cx,cy){if(!rwOn()||!S||S.over||S.shieldUsed||rwBagN('s')<=0)return;const p=.5+.5*Math.sin(T*4);x.save();x.fillStyle='rgba(190,235,255,.22)';x.strokeStyle='rgba(150,220,255,'+(.7+.25*p)+')';x.lineWidth=3;x.beginPath();x.arc(cx,cy,17,0,7);x.fill();x.stroke();x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=2.5;x.beginPath();x.arc(cx,cy,12.5,3.6,4.5);x.stroke();if(rwBagN('s')>1)txt('×'+rwBagN('s'),cx+15,cy+22,15,'#d8f4ff','#2a4a5a');x.restore()}
+function rwShieldHud(cx,cy){if(!rwOn()||!S||S.over)return;const ch=rwCheerOk(),bg=!S.shieldUsed&&rwBagN('s')>0;if(!ch&&!bg)return;const p=.5+.5*Math.sin(T*4);x.save();x.fillStyle='rgba(190,235,255,.22)';x.strokeStyle='rgba(150,220,255,'+(.7+.25*p)+')';x.lineWidth=3;x.beginPath();x.arc(cx,cy,17,0,7);x.fill();x.stroke();x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=2.5;x.beginPath();x.arc(cx,cy,12.5,3.6,4.5);x.stroke();if(rwBagN('s')>1)txt('×'+rwBagN('s'),cx+15,cy+22,15,'#d8f4ff','#2a4a5a');x.restore()}
 function rwBagIcon(k,cx,cy,sz){ // 얻은 것 칩의 보따리 아이콘: 전구 / 비눗방울 하트
  {const kk=k==='b'?'ui_bulb_plus':'ui_shield_heart';if(imgOk(kk)){x.fillStyle='rgba(255,255,255,.92)';x.strokeStyle=k==='b'?'#ffd23e':'#8fd8ff';x.lineWidth=3.5;x.beginPath();x.arc(cx,cy,sz*.62,0,7);x.fill();x.stroke();ic(kk,cx,cy,sz*1.0);return}} // 12/23 AGY 그림(꾸미기_v1) — 없으면 아래 옛 그림
  x.fillStyle='rgba(255,255,255,.92)';x.strokeStyle=k==='b'?'#ffd23e':'#8fd8ff';x.lineWidth=3.5;x.beginPath();x.arc(cx,cy,sz*.62,0,7);x.fill();x.stroke();
@@ -2452,7 +2456,7 @@ function rwChestStages(m){const N=NLV[m]||0,a=[];for(let s=5;s<=N;s+=5)a.push(s)
 function rwBig(m,s){return isBoss(m,s)||s===NLV[m]||s%10===0} // 보스·마지막·10의 배수 장 = 큰 상자
 function rwInit(){if(RW)return RW;if(!REC)return null;let o=null;const raw=lsGet(RW_KEY);try{o=JSON.parse(raw||'null')}catch(e){}
  const r=rwNew(),ok=o&&typeof o==='object'&&!Array.isArray(o);
- if(ok){r.d=(Array.isArray(o.d)?o.d:[]).filter((v,i,a)=>typeof v==='string'&&AVA.some(q=>q.id===v)&&a.indexOf(v)===i);r.sk=mInt(o.sk,0,9999,0);r.pip=mInt(o.pip,0,RW_PIPS-1,0);r.dn=mInt(o.dn,0,RW_DROP_AT.length,0);r.cc=mInt(o.cc,0,9999,0);r.stt=mInt(o.stt,0,1e6,0);r.b7=o.b7?1:0;r.cp=mInt(o.cp,0,RW_COMFORT-1,0);r.hc=mInt(o.hc,0,99,0);r.an=mInt(o.an,0,RW_CELLS,0);r.aw=mInt(o.aw,0,1e6,rwClears());r.sb=mInt(o.sb,0,9999,Math.max(20,r.sk));if(o.bag&&typeof o.bag==='object'){r.bag.b=mInt(o.bag.b,0,RW_BAG_MAX,0);r.bag.s=mInt(o.bag.s,0,RW_BAG_MAX,0)}r.bg=mInt(o.bg,0,99999,0); // 17차 이전 저장: aw=지금까지 깬 장 수에서 시작, 남는 조각은 지금 값부터 센다, 새 칸은 모두 빈칸(이미 가진 건 그대로)
+ if(ok){r.d=(Array.isArray(o.d)?o.d:[]).filter((v,i,a)=>typeof v==='string'&&AVA.some(q=>q.id===v)&&a.indexOf(v)===i);r.sk=mInt(o.sk,0,9999,0);r.pip=mInt(o.pip,0,RW_PIPS-1,0);r.dn=mInt(o.dn,0,RW_DROP_AT.length,0);r.cc=mInt(o.cc,0,9999,0);r.stt=mInt(o.stt,0,1e6,0);r.b7=o.b7?1:0;r.cp=mInt(o.cp,0,RW_COMFORT-1,0);r.hc=mInt(o.hc,0,99,0);r.an=mInt(o.an,0,RW_CELLS,0);r.aw=mInt(o.aw,0,1e6,rwClears());r.sb=mInt(o.sb,0,9999,Math.max(20,r.sk));if(o.bag&&typeof o.bag==='object'){r.bag.b=mInt(o.bag.b,0,RW_BAG_CAP,0);r.bag.s=mInt(o.bag.s,0,RW_BAG_CAP,0)}r.bg=mInt(o.bg,0,99999,0); // 17차 이전 저장: aw=지금까지 깬 장 수에서 시작, 남는 조각은 지금 값부터 센다, 새 칸은 모두 빈칸(이미 가진 건 그대로)
   if(Array.isArray(o.vs)){r.vs=o.vs.filter((v,i,a)=>RW_VAR[v]&&a.indexOf(v)===i);if(o.vw&&typeof o.vw==='object')for(const k of Object.keys(RW_VAR))if(o.vw[k])r.vw[k]=mInt(o.vw[k],1,3,1)}else r.vs=null;
   r.ch=(Array.isArray(o.ch)?o.ch:[]).filter((v,i,a)=>typeof v==='string'&&/^[1-4]-\d{1,2}$/.test(v)&&a.indexOf(v)===i).slice(0,200)}
  else{const C=rwClears();r.dn=RW_DROP_AT.filter(v=>v<=C).length;for(let m=1;m<=4;m++)for(const s of rwChestStages(m))if(s<=maxStage(m))r.ch.push(m+'-'+s);r.stt=starTotal();r.b7=REC.att&&REC.att.b>=7?1:0;r.aw=C;if(raw!=null)r.d=RW_ORDER.slice(0,r.dn).filter(id=>avaItem(id))} // RW-3: 저장이 있는데 깨졌으면(처음 만드는 게 아님) 받은 만큼(dn)의 착용품을 순서대로 복원 — 처음 만든 기록(저장 없음)은 소급 없음 // 처음 만든 기록: 이미 깬 장·모은 것은 «받은 것» 으로 보고 소급 보상은 없다
@@ -2631,6 +2635,7 @@ function grWin(){const R=gr();if(!R)return null;const t=grToday();if(R.day!==t){
 // 득 표(2~4단계가 읽는다). 지금은 값만 돌려준다 — 신규(Lv1·친구 단계)는 전부 현재 게임과 같은 값.
 function grGain(lv,tier,bd){lv=lv||grLv();tier=tier|0;return {bagMax:5+(lv>=2?1:0)+(lv>=6?1:0)+(lv>=10?1:0),cheer:lv>=4?1:0,hint3:lv>=6?1:0,startPerk:lv>=8?1:0,badge:lv>=10?1:0,
  fam:bd>=0?bd%3:-1,tier:tier}}
+function rwStartPerkDue(n){try{return n===1&&rwOn()&&RUN&&RUN.next!==-1&&!perkTotal()&&RUN.pend==null&&grGain(grLv(),0,-1).startPerk>0}catch(e){return false}} // 윙윙이 Lv8+: 새 런(장 1)을 시작할 때 퍼크 3택1 을 한 번 먼저 준다. 이미 퍼크가 있거나(이어 가는 런) 오늘의 도전(next<0)이면 안 줌
 // ==== file: src/playlog.js ====
 // ==== playlog.js — 플레이 기록(WW-LOG v1): 기기 안에만 쌓고, 테스터가 «복사» 해서 보낸다. 서버·외부 호출 없음 ====
 // 소유: 공용. core.js 와의 접점은 4곳뿐 — pointer() 맨 앞 `if(plOpen){plPointer..}`, cfgPointer 의 기록 아이콘, drawCfg 끝 plCfgIcon(), tick() 맨 앞 plTick(dt), metaDraw 의 plDraw().
@@ -2778,6 +2783,7 @@ function stFeed(k,v){ // plAdd 가 줄을 쓸 때마다 불린다 — 집계 키
  else if(k==='pk'&&(m=/^([^>]+)>(\S+)/.exec(v))){for(const c of m[1].split(','))stInc('pkshow:'+c.slice(0,12));stInc('pkpick:'+m[2].slice(0,12))} // 퍼크 보인 수·고른 수
  else if(k==='bag'&&(m=/^use (\w)/.exec(v)))stInc('bag:'+m[1]);
  else if(k==='lvup')stInc('lvup:'+String(v).slice(0,2));
+ else if(k==='cheer')stInc('cheer'); // 응원(Lv4+)으로 하트를 지킨 횟수
  else if(k==='bdup'&&(m=/t=(\d)/.exec(v)))stInc('bdup:'+m[1]);
  else if(k==='err')stInc('err');
 }
