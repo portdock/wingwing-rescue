@@ -651,7 +651,7 @@ function metaRun(){const m=S.mode,lv=S.lv,win=!!S.win;enResult(win);REC.pl=Math.
  if(first&&m!==1){const id=dexNextFree();if(id>=0&&dexGrant(id))S.mNew.push({id,why:'clear'})} // 모드①은 자기 도감 줄이 있다 — 다른 게임은 첫 클리어마다 새 친구
  const d=dcEnsure();if(d&&d.st[m]===lv&&!d.dn[m]){d.dn[m]=1;d.tot++;S.mDc=true;if(!d.bn){d.bn=1;const id=dexNextFree();if(id>=0&&dexGrant(id))S.mNew.push({id,why:'dc'})}}
  const want=Math.floor(starTotal()/BONUS_AT);while(REC.sb<want){REC.sb++;const id=dexNextFree();if(id>=0&&dexGrant(id))S.mNew.push({id,why:'star'})} // 별 6개마다 보너스 친구
- if(rwOn())rwRun(first,m,lv);recSave()}
+ if(rwOn()){rwRun(first,m,lv);S.gr=grWin()}recSave()}
 function maxStage(m){let n=0;for(const v of (REC&&REC.cl[m])||[])if(v>n)n=v;return n}
 function maxScore(m){let n=0;if(REC)for(const k in REC.bs)if(k.indexOf(m+'-')===0&&REC.bs[k]>n)n=REC.bs[k];return n}
 function starsGame(m){let n=0;const st=starsOf(m);for(const k in st)n+=st[k]|0;return n}
@@ -2601,6 +2601,35 @@ function rwAvaExtra(){if(!rwOn()||!REC||!rw())return;rwWornFix();const R=rw(),C=
  rwBar(150,y,230,16,f,'#ffd23e');rwStarC(404,y,14,RW_SKC[R.sk%RW_SKC.length]);txtL(String(Math.max(0,thr-R.sk)),424,y+9,26,'#a8601a','#fff')}
 function rwDexExtra(){if(!rwOn()||!REC||!rw())return;const R=rw(),y=1112,n=Math.min(R.sk,14);for(let j=0;j<Math.max(n,5);j++){const cx=W/2+(j-(Math.max(n,5)-1)/2)*34;if(j<n)rwStarC(cx,y,13,RW_SKC[j%RW_SKC.length]);else{x.fillStyle='rgba(255,246,216,.25)';starShape(cx,y,13,6);x.fill()}}
  if(R.sk>14)txtL('+'+(R.sk-14),W/2+7*34+6,y+7,20,'#fff6d8','#4a3020')}
+// ==== file: src/growth.js ====
+// ==== growth.js — 성장 하이브리드(12/23 설계: 성장_하이브리드_설계_2026-12-23.md) 1단계: 저장·XP·레벨·단짝 단계 «데이터만» ====
+// 윙윙이 레벨 Lv1~10(이긴 판 수, 4게임 공통) + 단짝 친구 1마리(그 친구로 이긴 판 수 → 친구·단짝·짝꿍). 득(보따리 한도·응원 등)은 2~4단계에서 연결 — 지금은 grGain() 이 «값만» 돌려주고 아무도 안 쓴다.
+// 저장은 cs_gr 한 키(보상 저장 cs_rw 와 분리 — 깨져도 서로 영향 없음). 재화·상점 없음: 레벨은 «쓰는 것» 이 아니라 «이기면 오르는 것».
+const GR_KEY='cs_gr',GR_LV_AT=[0,5,15,30,50,80,120,170,230,300],GR_DAY_CAP=30,GR_BD_AT=[10,30];
+let GR=null;
+function grNew(){return {v:1,xp:0,day:'',dxp:0,bd:-1,w:{}}} // xp 총 승수 · day/dxp 오늘 얻은 XP(하루 상한) · bd 고른 단짝(-1=자동: 가장 먼저 얻은 친구) · w {친구번호:그 친구로 이긴 수}
+function grToday(){if(typeof window!=='undefined'&&window.__grToday)return String(window.__grToday);const d=new Date(),p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function grInit(){if(GR)return GR;let o=null;try{o=JSON.parse(lsGet(GR_KEY)||'null')}catch(e){}
+ const r=grNew();if(o&&typeof o==='object'&&!Array.isArray(o)){r.xp=mInt(o.xp,0,1e6,0);r.day=/^\d{4}-\d\d-\d\d$/.test(o.day)?o.day:'';r.dxp=mInt(o.dxp,0,GR_DAY_CAP,0);r.bd=mInt(o.bd,-1,DEX.length-1,-1);
+  if(o.w&&typeof o.w==='object')for(const k of Object.keys(o.w)){const i=mInt(k,0,DEX.length-1,-1),v=mInt(o.w[k],1,1e6,0);if(i>=0&&v>0)r.w[i]=v}}
+ GR=r;return r}
+function gr(){return GR||grInit()}
+function grSave(){if(GR&&rwOn())lsSet(GR_KEY,JSON.stringify(GR))}
+function grLevel(xp){let l=1;for(let i=1;i<GR_LV_AT.length;i++)if(xp>=GR_LV_AT[i])l=i+1;return l} // 승수 → Lv(1~10)
+function grLv(){return grLevel(gr().xp)}
+function grNextInfo(xp){const l=grLevel(xp);if(l>=GR_LV_AT.length)return {lv:l,max:1,have:xp,need:xp,frac:1};const a=GR_LV_AT[l-1],b=GR_LV_AT[l];return {lv:l,max:0,have:xp-a,need:b-a,frac:Math.max(0,Math.min(1,(xp-a)/(b-a)))}} // 다음 레벨까지 막대
+function grBuddy(){const R=gr();if(R.bd>=0&&dexHas(R.bd))return R.bd;return dexSet.length?dexSet[0]:-1} // 고른 단짝, 없거나 잃었으면 가장 먼저 얻은 친구
+function grSetBuddy(i){if(!Number.isInteger(i)||i<0||i>=DEX.length||!dexHas(i))return false;gr().bd=i;grSave();return true}
+function grBdWins(i){return i>=0?(gr().w[i]|0):0}
+function grBdTier(i){const w=grBdWins(i);return w>=GR_BD_AT[1]?2:w>=GR_BD_AT[0]?1:0} // 0 친구 · 1 단짝 · 2 짝꿍
+function grWin(){const R=gr();if(!R)return null;const t=grToday();if(R.day!==t){R.day=t;R.dxp=0}
+ const b=grBuddy(),i={xp:0,lv0:grLevel(R.xp),lv1:grLevel(R.xp),bd:b,t0:grBdTier(b),t1:grBdTier(b),cap:0};
+ if(R.dxp>=GR_DAY_CAP){i.cap=1;grSave();return i}
+ R.dxp++;R.xp=Math.min(1e6,R.xp+1);if(b>=0)R.w[b]=Math.min(1e6,(R.w[b]|0)+1);i.xp=1;i.lv1=grLevel(R.xp);i.t1=grBdTier(b);grSave();
+ try{plAdd('gr','xp='+R.xp+' lv='+i.lv1+' bd='+b+' t='+i.t1);if(i.lv1>i.lv0)plAdd('lvup',i.lv1);if(i.t1>i.t0)plAdd('bdup',b+' t='+i.t1)}catch(e){}return i}
+// 득 표(2~4단계가 읽는다). 지금은 값만 돌려준다 — 신규(Lv1·친구 단계)는 전부 현재 게임과 같은 값.
+function grGain(lv,tier,bd){lv=lv||grLv();tier=tier|0;return {bagMax:5+(lv>=2?1:0)+(lv>=6?1:0)+(lv>=10?1:0),cheer:lv>=4?1:0,hint3:lv>=6?1:0,startPerk:lv>=8?1:0,badge:lv>=10?1:0,
+ fam:bd>=0?bd%3:-1,tier:tier}}
 // ==== file: src/playlog.js ====
 // ==== playlog.js — 플레이 기록(WW-LOG v1): 기기 안에만 쌓고, 테스터가 «복사» 해서 보낸다. 서버·외부 호출 없음 ====
 // 소유: 공용. core.js 와의 접점은 4곳뿐 — pointer() 맨 앞 `if(plOpen){plPointer..}`, cfgPointer 의 기록 아이콘, drawCfg 끝 plCfgIcon(), tick() 맨 앞 plTick(dt), metaDraw 의 plDraw().
@@ -2645,7 +2674,7 @@ function plTick(dt){if(!plInited)return;const now=performance.now(),sc=plScr();
  if(sc!==plLastScr){if(plLastScr)plIdleFlush(now);plLastScr=sc;plIdleScr=sc;plAdd('scr',sc)}
  if(state==='play'&&S){if(S!==plGoS){plGoS=S;plEndS=null;plPlayT=0;plAdd('go','m='+S.mode+' lv='+S.lv)}
   if(!S.over&&!cfgOpen&&!exitAsk&&!plOpen)plPlayT+=dt;
-  else if(S.over&&S!==plEndS){plEndS=S;plAdd('end','m='+S.mode+' lv='+S.lv+' win='+(S.win?1:0)+' sec='+Math.round(plPlayT)+' hp='+(S.hearts|0)+' pts='+(S.score|0)+' shots='+(((S.fired|0)||(S.tapped|0)))+' moves='+(S.moves|0)+' miss='+((S.wrongN|0)+(S.missN|0)))}}
+  else if(S.over&&S!==plEndS){plEndS=S;plAdd('end','m='+S.mode+' lv='+S.lv+' win='+(S.win?1:0)+' sec='+Math.round(plPlayT)+' hp='+(S.hearts|0)+' pts='+(S.score|0)+' shots='+(((S.fired|0)||(S.tapped|0)))+' moves='+(S.moves|0)+' miss='+((S.wrongN|0)+(S.missN|0)));try{msEnd(S.mode,S.lv,!!S.win)}catch(e){}}}
  if(plDirty&&now-plSaveT>2500)plSave()}
 // ---- 보내기 ----
 function plOpenNow(){plOpen=true;plCopied=-9e9;plTxtOn=false;plCopyArm=false;plFun=0;press=null;plTA&&(plTA.style.display='none')}
@@ -2700,6 +2729,28 @@ function svDraw(){if(state!=='games'&&!svOpen)return;if(svOpen&&state!=='games')
  txt('이 화면에선 저장이 안 돼요',W/2,380,30,'#ffe36e','#5a3a1a');txt('주소로 열면 저장돼요',W/2,430,30,'#ffb25e','#5a3a1a');
  rr(48,480,444,64,16,'rgba(255,230,180,.22)');plL(SV_URL,W/2,521,21,'#fff6d8','center');
  const ok=performance.now()-plCopied<2500,q1=prOn(PL_COPY);btn('u_btng',PL_COPY[0],PL_COPY[1],PL_COPY[2],PL_COPY[3],ok?'복사됨':'복사',44,'#fff','#a8601a');if(q1)x.restore()}
+// ==== file: src/measure.js ====
+// ==== measure.js — 측정 이벤트(12/23 «모든 게임에서 데이터를 재서, 문제 있는 건 고치고 없는 건 둔다») ====
+// 새 줄 종류: snd(소리 켜고 끔) · snd0(세션 시작 때 소리 상태) · tf(처음 깰 때까지 몇 판) · stuck(10판마다 «아직 못 깸») · pk(퍼크 3택 중 무엇을 골랐나) · bag(보따리 썼나) · lvup(윙윙이 레벨) · bdup(단짝 단계)
+// 분석: tools/stats_report.py 가 «문제 신호» 표로 바꾼다(소리를 많이 끔 → 소리 문제, 여러 판 못 깸 → 장 문제 …).
+const MS_TR_KEY='cs_try';
+let TRY=null;
+function msTry(){if(TRY)return TRY;let o=null;try{o=JSON.parse(lsGet(MS_TR_KEY)||'null')}catch(e){}TRY={};
+ if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){if(!/^[1-4]\/\d{1,2}$/.test(k)||!Array.isArray(o[k]))continue;const a=o[k];TRY[k]=[mInt(a[0],0,9999,0),a[1]?1:0,mInt(a[2],0,9999,0)]}
+ return TRY} // {«모드/장»:[판수, 깼는지, 처음 깰 때까지 판수]} — 기기 안 저장, 서버로는 «몇 판 만에 깼나» 구간만 나간다
+function msBucket(n){return n<=1?'1':n<=2?'2':n<=3?'3':n<=5?'4-5':n<=9?'6-9':'10+'}
+function msWhere(){try{if(state==='play'&&S)return 'm'+S.mode+'/'+S.lv;return plScr()}catch(e){return '?'}}
+function msEnd(m,lv,win){const T=msTry(),k=m+'/'+lv,a=T[k]||(T[k]=[0,0,0]);a[0]=Math.min(9999,a[0]+1);
+ if(win&&!a[1]){a[1]=1;a[2]=a[0];plAdd('tf',k+' n='+a[0])}else if(!win&&!a[1]&&a[0]%10===0)plAdd('stuck',k+' n='+a[0]);
+ try{lsSet(MS_TR_KEY,JSON.stringify(T))}catch(e){}}
+function msInit(){
+ try{plAdd('snd0','sfx='+(muted?0:1)+' bgm='+(bgmOn?1:0))}catch(e){}
+ {const o=setMute;setMute=function(m){const r=o.apply(this,arguments);try{plAdd('snd','sfx='+(m?0:1)+' '+msWhere())}catch(e){}return r}}
+ {const o=setBgm;setBgm=function(b){const r=o.apply(this,arguments);try{plAdd('snd','bgm='+(b?1:0)+' '+msWhere())}catch(e){}return r}}
+ {const o=setAllSound;setAllSound=function(on){const r=o.apply(this,arguments);try{plAdd('snd','all='+(on?1:0)+' '+msWhere())}catch(e){}return r}}
+ {const o=perkChoose;perkChoose=function(i){let id='',L='';try{if(state==='perk'&&PUI.cards[i]){id=PUI.cards[i];L=PUI.cards.join(',')}}catch(e){}const n0=id?RUN.pk[id]|0:0,r=o.apply(this,arguments);try{if(id&&(RUN.pk[id]|0)>n0)plAdd('pk',L+'>'+id)}catch(e){}return r}}
+ {const o=rwBagTake;rwBagTake=function(k){const r=o.apply(this,arguments);try{if(r)plAdd('bag','use '+k+' '+msWhere())}catch(e){}return r}}
+}
 // ==== file: src/stats.js ====
 // ==== stats.js — 익명 집계 통계(어디서 멈추고 어디서 그만두는지) ====
 // 12/23: 기본은 꺼짐(STATS_URL 이 비어 있으면 아무것도 보내지 않는다). 켜려면 수집 주소 한 줄 + 설정의 «통계 보내기» 끄기 버튼이 먼저 있어야 한다(docs: 통계_수집_설계.md).
@@ -2719,6 +2770,14 @@ function stFeed(k,v){ // plAdd 가 줄을 쓸 때마다 불린다 — 집계 키
  else if(k==='ad')stInc('ad:chip');
  else if(k==='en')stInc('en:block');
  else if(k==='fun')stInc('fun:'+String(v).slice(0,1));
+ else if(k==='snd'&&(m=/^(sfx|bgm|all)=(\d) (\S+)/.exec(v))){const w=m[3].charAt(0)==='m'?m[3].split('/')[0]:'scr';stInc('snd:'+m[1]+(m[2]==='1'?'_on':'_off'));if(m[2]==='0')stInc('sndoff:'+m[1]+':'+w)} // 소리를 어디서 껐나(모드 m1~m4 또는 화면)
+ else if(k==='snd0'&&(m=/sfx=(\d) bgm=(\d)/.exec(v))){if(m[1]==='0')stInc('st:sfx_off');if(m[2]==='0')stInc('st:bgm_off')} // 세션을 시작할 때 이미 꺼 둔 사람
+ else if(k==='tf'&&(m=/^(\d\/\d+) n=(\d+)/.exec(v)))stInc('tf:'+m[1]+':'+msBucket(+m[2])); // 처음 깰 때까지 몇 판
+ else if(k==='stuck'&&(m=/^(\d\/\d+)/.exec(v)))stInc('stuck:'+m[1]); // 10판 해도 아직 못 깸
+ else if(k==='pk'&&(m=/^([^>]+)>(\S+)/.exec(v))){for(const c of m[1].split(','))stInc('pkshow:'+c.slice(0,12));stInc('pkpick:'+m[2].slice(0,12))} // 퍼크 보인 수·고른 수
+ else if(k==='bag'&&(m=/^use (\w)/.exec(v)))stInc('bag:'+m[1]);
+ else if(k==='lvup')stInc('lvup:'+String(v).slice(0,2));
+ else if(k==='bdup'&&(m=/t=(\d)/.exec(v)))stInc('bdup:'+m[1]);
  else if(k==='err')stInc('err');
 }
 function stSend(){if(!ST||!stOn()||!Object.keys(ST.c).length)return;const body=JSON.stringify({v:1,b:(typeof APP_VER!=='undefined'?APP_VER:'?'),r:ST.ret,last:ST.lastScr||'-',c:ST.c,s:ST.s});
@@ -2734,7 +2793,7 @@ function drawStIcon(){const on=stOn(),q=prOn(CFG_ST);const [cx,cy]=cfgCirc(CFG_S
 // ==== boot.js — 시작: 메인 루프(tick→draw)·가시성 처리·시험 훅 __dbg (맨 마지막에 놓여야 모든 const 가 준비됨) ====
 // 소유: 공용(시험이 보는 이름 목록 — 이름을 바꾸거나 지우면 시험이 깨진다)
 
-metaInit();rwInit();try{plInit();stInit()}catch(e){} // 플레이 기록(playlog.js) // 기록·출석·도감 날짜(core.js 메타) — 모든 조각이 준비된 뒤
+metaInit();rwInit();try{plInit();msInit();stInit()}catch(e){} // 플레이 기록(playlog.js) // 기록·출석·도감 날짜(core.js 메타) — 모든 조각이 준비된 뒤
 // 실제 경과 시간만큼 게임 시간을 진행: 옛 코드는 한 프레임을 0.05초(20fps)로 잘라 느린 폰이 슬로모션이 됐다. 이제 최대 FRAME_CAP 초를 SUB_MAX 이하 조각(최대 5회)으로 나눠 갱신 → 4fps 까지는 게임 시간=실제 시간(숨김·멈춤 뒤 큰 간격은 FRAME_CAP 에서 자름). 한 조각의 dt 는 옛 최대값(.05)을 넘지 않아 판정·봇(1/60 고정)과 같은 범위.
 const FRAME_CAP=.25,SUB_MAX=.05;function frameStep(rd){rd=Math.max(0,Math.min(FRAME_CAP,rd));const n=Math.max(1,Math.ceil(rd/SUB_MAX-1e-9)),h=rd/n;for(let i=0;i<n;i++)tick(h)}
 let last=performance.now();(function loop(t){requestAnimationFrame(loop);try{if(state==='md'){last=t;return}if(!window.__manual){frameStep((t-last)/1000);last=t;draw()}else last=t}catch(e){last=t;if(window.__dbg)console.error('loop',e)}})(last);
