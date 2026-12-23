@@ -98,12 +98,13 @@ function play(n,v=1,rate=1){if(muted)return;try{const now=performance.now(),lt=s
 function duckStep(){const now=performance.now();const f=now<duckUntil?duckLvl:Math.min(1,duckLvl+(now-duckUntil)/400*(1-duckLvl));if(f===duckF)return;duckF=f;if(bgmPlayOn&&BGM)try{BGM.volume=bgmVol()}catch(e){}} // BGM 덕킹: 큰 소리 직후 낮췄다가 .4초에 걸쳐 복귀
 function unlockAudio(){if(audioUnlocked)return;audioUnlocked=true;try{for(const n in POOL)for(const a of POOL[n]){a._u=true;a.muted=true;const done=()=>{try{a.pause();a.currentTime=0}catch(e){}a.muted=false;a._u=false};let r;try{r=a.play()}catch(e){done();continue}if(r&&r.then)r.then(done,()=>{done();audioUnlocked=false});else done()}}catch(e){}}
 let ambOn=false,ambEver=false,bgmPlayOn=false;
-function ambVol(){return muted?0:(bgmOn?MIX.amb:MIX.ambSolo)} // 12/22: 배경 바람·풀 소리가 음악보다 크게 들린다는 지적(BGM 에너지가 800Hz 아래에 99%라 폰 스피커에선 거의 안 들림) → 음악이 있을 땐 자연음을 .12→.05
-let bgmRamp=1;function bgmVol(){return(muted||!bgmOn)?0:MIX.bgm*duckF*bgmRamp} // 음악 .24→.42(폰 스피커에서 들리게), 곡이 바뀔 땐 bgmRamp 로 부드럽게
+function audOff(){return muted&&!bgmOn} // 효과음·배경음 둘 다 꺼짐. 설정에서 «효과음»(muted)과 «배경음»(bgmOn)은 따로 켜고 끈다(12/23)
+function ambVol(){return audOff()?0:(bgmOn?MIX.amb:MIX.ambSolo)} // 12/22: 배경 바람·풀 소리가 음악보다 크게 들린다는 지적(BGM 에너지가 800Hz 아래에 99%라 폰 스피커에선 거의 안 들림) → 음악이 있을 땐 자연음을 .12→.05
+let bgmRamp=1;function bgmVol(){return !bgmOn?0:MIX.bgm*duckF*bgmRamp} // 음악 .24→.42(폰 스피커에서 들리게), 곡이 바뀔 땐 bgmRamp 로 부드럽게
 function bgmPre(f){try{const q=bgmGet(f);if(q.preload!=='auto'){q.preload='auto';q.load()}}catch(e){}} // 곡 미리 받기(한 번만)
 let bgmWarm=0;function amb(){ambEver=true;if(!bgmWarm){bgmWarm=1;setTimeout(()=>{try{bgmPre(bgmFile('m'+(lastGame||1)))}catch(e){}},2500)} // 놀이 음악(840KB)을 첫 입력 2.5초 뒤 미리 받아 첫 판 시작 때 끊김·지연이 없게
- if(!ambOn&&!document.hidden&&state!=='md'&&!muted){ambOn=true;try{AMB.loop=true;AMB.volume=ambVol();const r=AMB.play();if(r&&r.catch)r.catch(()=>{ambOn=false})}catch(e){ambOn=false}}bgmStart()}
-function bgmStart(){if(!ambEver||bgmPlayOn||document.hidden||state==='md'||muted||!bgmOn)return;bgmPlayOn=true;try{BGM.loop=true;BGM.volume=bgmVol();const r=BGM.play();if(r&&r.catch)r.catch(()=>{bgmPlayOn=false})}catch(e){bgmPlayOn=false}}
+ if(!ambOn&&!document.hidden&&state!=='md'&&!audOff()){ambOn=true;try{AMB.loop=true;AMB.volume=ambVol();const r=AMB.play();if(r&&r.catch)r.catch(()=>{ambOn=false})}catch(e){ambOn=false}}bgmStart()}
+function bgmStart(){if(!ambEver||bgmPlayOn||document.hidden||state==='md'||!bgmOn)return;bgmPlayOn=true;try{BGM.loop=true;BGM.volume=bgmVol();const r=BGM.play();if(r&&r.catch)r.catch(()=>{bgmPlayOn=false})}catch(e){bgmPlayOn=false}}
 // 숨김·전화 수신 등으로 브라우저가 멈추면 «켜져 있다» 표시도 내려(ambGet/bgmGet 안 pause 리스너), 복귀·다음 입력 때 한 번만 다시 시작(중복 재생 없음)
 const AMB_BG={'bg_1.jpg':'meadow','bg_2.jpg':'autumn','bg_3.jpg':'snow','bg_4.jpg':'volcano','bg_5.jpg':'castle','bgc_13.jpg':'water','bgc_15.jpg':'plain','bgc_16.jpg':'night','bgc_17.jpg':'plain','bgc_18.jpg':'hub','bgc_19.jpg':'hub','bgc_20.jpg':'bamboo'};
 function wantAmb(){if(state!=='play'||!S)return 'hub';if(isBoss(S.mode,S.lv))return 'boss';try{const t=THEMES[themeFor(S.mode,S.lv)];return AMB_BG[t&&t.bg]||'hub'}catch(e){return 'hub'}}
@@ -113,8 +114,10 @@ function wantBgm(){if(state==='title')return 'title';if(state!=='play'||!S)retur
 function ambSync(){duckStep();tenseStep();if(state==='select'&&ambEver)bgmPre(bgmFile('m'+selMode));if(!ambEver)return;const w=wantAmb();if(w!==ambKey){const old=AMB;ambKey=w;AMB=ambGet(w);try{old.pause()}catch(e){}ambOn=false;AMB.volume=ambVol();try{AMB.currentTime=0}catch(e){}if(!muted)amb()}
  const wb=wantBgm();if(wb!==bgmKey){const ok=bgmKey;bgmKey=wb;const nf=bgmFile(wb);if(BGMS[nf]===BGM)return;const oldB=BGM;BGM=bgmGet(nf);bgmPlayOn=false;bgmXfade(oldB,BGM,ok==='m1_tense'&&wb==='m1')}}
 function bgmXfade(oldB,newB,keep){let t=0;const v0=oldB.volume;bgmRamp=0;if(!keep)try{newB.currentTime=0}catch(e){}bgmStart();if(!bgmPlayOn){try{oldB.pause()}catch(e){}bgmRamp=1;return}const ms=MIX.xfade*1000,iv=setInterval(()=>{t+=50;const k=Math.min(1,t/ms);bgmRamp=Math.sin(k*Math.PI/2);try{newB.volume=bgmVol();oldB.volume=Math.max(0,v0*Math.cos(k*Math.PI/2))}catch(e){}if(k>=1){clearInterval(iv);try{oldB.pause()}catch(e){}}},50)} // 곡이 바뀔 때 끊지 않고 MIX.xfade 초 동안 등파워(sin/cos) 교차. keep: 위기곡→본곡 복귀는 처음으로 되감지 않고 멈춘 자리에서 이어서(S7)
-function setMute(m){muted=m;lsSet('cs_mute',m?'1':'0');for(const k in AMBS){AMBS[k].volume=ambVol();if(m)try{AMBS[k].pause()}catch(e){}}for(const k in BGMS){BGMS[k].volume=bgmVol();if(m)try{BGMS[k].pause()}catch(e){}}if(!m&&ambEver)amb()}
-function setBgm(b){bgmOn=!!b;lsSet('cs_bgm',bgmOn?'1':'0');for(const k in AMBS)AMBS[k].volume=ambVol();for(const k in BGMS){BGMS[k].volume=bgmVol();if(!bgmOn)try{BGMS[k].pause()}catch(e){}}if(bgmOn&&!muted&&ambEver)bgmStart()}
+function audSync(){for(const k in AMBS){AMBS[k].volume=ambVol();if(audOff())try{AMBS[k].pause()}catch(e){}}for(const k in BGMS){BGMS[k].volume=bgmVol();if(!bgmOn)try{BGMS[k].pause()}catch(e){}}if(ambEver&&!audOff())amb()}
+function setMute(m){muted=m;lsSet('cs_mute',m?'1':'0');audSync()} // 효과음 켜기·끄기(배경음과 별개)
+function setBgm(b){bgmOn=!!b;lsSet('cs_bgm',bgmOn?'1':'0');audSync()} // 배경음(음악+자연음) 켜기·끄기(효과음과 별개)
+function setAllSound(on){muted=!on;bgmOn=!!on;lsSet('cs_mute',on?'0':'1');lsSet('cs_bgm',on?'1':'0');audSync()} // 위쪽 소리 버튼: 둘 다 끄거나 켠다
 // 진동(2026-12-19): 설정 cs_vib(기본 켜짐). 모든 진동은 haptic(pattern) 으로만 — 꺼져 있거나 기기가 navigator.vibrate 를 지원하지 않으면 아무 일도 없다. 지원 안 하는 기기(iOS 사파리 등)에는 버튼도 그리지 않는다
 let vibOn=lsGet('cs_vib')!=='0';
 function vibSupported(){try{return typeof navigator.vibrate==='function'}catch(e){return false}}
@@ -166,7 +169,7 @@ function pointer(e){if(rotOn)return;const r=cv.getBoundingClientRect(),px=(e.cli
  if(exitAsk){exitPointer(px,py);return} // 나가기 확인 팝업이 떠 있으면 입력은 팝업만 받는다
  if(cfgOpen){cfgPointer(px,py);return}
  if(state==='games'&&lsBlocked()&&rsHit(hitR([SV_IC[0]-SV_IC[2],SV_IC[1]-SV_IC[2],SV_IC[2]*2,SV_IC[2]*2]),px,py)){svOpenNow();return}
- if(hitTop('snd',px,py)){setMute(!muted);return}
+ if(hitTop('snd',px,py)){setAllSound(audOff());return}
  if(state!=='md'&&hitTop('gear',px,py)){cfgOpenNow();return} // 톱니(설정): 소리·진동·처음부터는 여기로 모았다
  if(state==='md')return;
  if(metaPointer(px,py))return;
@@ -491,7 +494,7 @@ function shDisc(cx,cy,r,fill,col,bl,oy){const key=r+'|'+fill+'|'+col+'|'+bl+'|'+
  x.drawImage(e.c,cx-e.sz/2,cy-e.sz/2,e.sz,e.sz)}
 function topBtnBg(cx,cy){shDisc(cx,cy,22,'rgba(90,58,30,.9)','rgba(0,0,0,.35)',8,3);x.strokeStyle='#e0b878';x.lineWidth=2.5;x.beginPath();x.arc(cx,cy,22,0,7);x.stroke()} // 오른쪽 위 톱니·소리 버튼 바탕: 어두운 갈색 동그라미+금 테두리(옛 반투명 흰색은 밝은 배경에서 글자·아이콘이 묻혔다)
 const SND_X=W-40; // 소리 버튼 중심: 판정 가로 80 이 캔버스 오른쪽 끝(540)까지 들어오도록 34→40 안쪽(디테일14)
-function muteBtn(a){gearBtn(a);topBtnBg(SND_X,35);if(!ic(muted?'soff':'son',SND_X,35,34)){x.fillStyle='#fff6d8';x.beginPath();x.moveTo(SND_X-10,28);x.lineTo(SND_X-4,28);x.lineTo(SND_X+3,22);x.lineTo(SND_X+3,42);x.lineTo(SND_X-4,36);x.lineTo(SND_X-10,36);x.fill();if(muted){x.strokeStyle='#ff8a9b';x.lineWidth=3;x.beginPath();x.moveTo(SND_X+8,24);x.lineTo(SND_X+20,40);x.stroke()}}}
+function muteBtn(a){gearBtn(a);topBtnBg(SND_X,35);if(!ic(audOff()?'soff':'son',SND_X,35,34)){x.fillStyle='#fff6d8';x.beginPath();x.moveTo(SND_X-10,28);x.lineTo(SND_X-4,28);x.lineTo(SND_X+3,22);x.lineTo(SND_X+3,42);x.lineTo(SND_X-4,36);x.lineTo(SND_X-10,36);x.fill();if(muted){x.strokeStyle='#ff8a9b';x.lineWidth=3;x.beginPath();x.moveTo(SND_X+8,24);x.lineTo(SND_X+20,40);x.stroke()}}}
 const VIB_X=W-120,VIB_HIT=40; // 톱니 중심 420(소리 500 과 간격 80). 터치 반지름 40(논리)=360x640 에서 지름 44.2px
 function phoneIcon(cx,cy,k,on){x.save();x.translate(cx,cy);x.scale(k,k);x.lineCap='round';x.lineJoin='round';x.strokeStyle=on?'#fff6d8':'rgba(255,246,216,.7)';x.fillStyle=on?'#fff6d8':'rgba(255,246,216,.55)';x.lineWidth=3;
  x.beginPath();x.roundRect(-6,-11,12,22,3);x.stroke();x.beginPath();x.arc(0,7,1.6,0,7);x.fill(); // 폰 모양
@@ -501,7 +504,7 @@ function phoneIcon(cx,cy,k,on){x.save();x.translate(cx,cy);x.scale(k,k);x.lineCa
 function gearPath(cx,cy,r){const n=8,ri=r*.74;x.beginPath();for(let i=0;i<n;i++){const a=i*Math.PI*2/n;for(const [da,rad] of [[-.2,ri],[-.13,r],[.13,r],[.2,ri]]){const q=a+da;i===0&&da===-.2?x.moveTo(cx+Math.cos(q)*rad,cy+Math.sin(q)*rad):x.lineTo(cx+Math.cos(q)*rad,cy+Math.sin(q)*rad)}}x.closePath();x.moveTo(cx+r*.34,cy);x.arc(cx,cy,r*.34,0,Math.PI*2,true)}
 function gearIcon(cx,cy,r,col){x.save();x.fillStyle=col;gearPath(cx,cy,r);x.fill('evenodd');x.restore()}
 function gearBtn(a){const cx=VIB_X,cy=35;topBtnBg(cx,cy);gearIcon(cx,cy,14,'#fff6d8')} // 설정(톱니) 버튼: 옛 진동 버튼 자리
-function hudMute(){hubBake('mute|'+(muted?1:0),VIB_X-40,0,W-VIB_X+40,80,()=>muteBtn(.5))} // 톱니·소리 버튼: 한 장
+function hudMute(){hubBake('mute|'+(audOff()?1:0),VIB_X-40,0,W-VIB_X+40,80,()=>muteBtn(.5))} // 톱니·소리 버튼: 한 장
 
 function cardRect(i){return [24+(i%2)*258,126+Math.floor(i/2)*424,234,408]} // 위쪽 126px 은 메타 줄(여우·불꽃·진행 막대·기록·도전·도감). 11차: 높이 415→408·줄 간격 431→424 로 줄여 아래 줄(디펜스·이어서·에너지)이 화면 바닥에 붙지 않게
 const GBTN=[70,1008,400,84]; // «이어서» 큰 버튼(마지막에 한 게임이 있을 때)
@@ -666,8 +669,8 @@ function closeX(cx,cy){x.save();x.shadowColor='rgba(0,0,0,.3)';x.shadowBlur=6;x.
 function drawCfg(){x.fillStyle='rgba(30,18,10,.62)';x.fillRect(0,0,W,HT);if(infoOpen){drawInfo();return}const P=CFG_PANEL;if(!nine('u_popup',P[0],P[1],P[2],P[3],46))rr(P[0],P[1],P[2],P[3],36,'#fff6e2','#e0b878');
  gearIcon(208,404,24,'#ffe9b8');txt('설정',288,420,40,'#ffe36e','#5a3a1a');
  closeX(P[0]+P[2]-55,P[1]+73);
- const q1=prOn(CFG_SND);let [cx,cy]=cfgCirc(CFG_SND,!muted);if(!ic(muted?'soff':'son',cx,cy,58)){txt(muted?'꺼짐':'켜짐',cx,cy+8,24,'#fff6d8')}txt('소리',cx,CFG_SND[1]+CFG_SND[3]+32,22,'#fff','#8a5a2a');if(q1)x.restore();
- const qb=prOn(CFG_BGM);[cx,cy]=cfgCirc(CFG_BGM,!muted&&bgmOn);musicNoteIcon(cx,cy,!muted&&bgmOn);txt('음악',cx,CFG_BGM[1]+CFG_BGM[3]+32,22,'#fff','#8a5a2a');if(qb)x.restore();
+ const q1=prOn(CFG_SND);let [cx,cy]=cfgCirc(CFG_SND,!muted);if(!ic(muted?'soff':'son',cx,cy,58)){txt(muted?'꺼짐':'켜짐',cx,cy+8,24,'#fff6d8')}txt('효과음',cx,CFG_SND[1]+CFG_SND[3]+32,22,'#fff','#8a5a2a');if(q1)x.restore();
+ const qb=prOn(CFG_BGM);[cx,cy]=cfgCirc(CFG_BGM,bgmOn);musicNoteIcon(cx,cy,bgmOn);txt('배경음',cx,CFG_BGM[1]+CFG_BGM[3]+32,22,'#fff','#8a5a2a');if(qb)x.restore();
  const sup=vibSupported(),q2=prOn(CFG_VIB);[cx,cy]=cfgCirc(CFG_VIB,sup&&vibOn);phoneIcon(cx,cy,1.9,sup&&vibOn);txt('진동',cx,CFG_VIB[1]+CFG_VIB[3]+32,22,'#fff','#8a5a2a');if(q2)x.restore();
  if(rsShown()){drawRs();if(!rsAsk)txt('처음부터',427,CFG_SND[1]+CFG_SND[3]+32,22,'#fff','#8a5a2a')}
  if(!sup){phoneIcon(150,640,.9,false);txt('이 기기는 진동이 없어요',296,648,20,'#8a4a1a')}
@@ -2724,7 +2727,7 @@ window.__dbg={
  get joyHintDone(){return joyHintDone},get lastAng(){return lastAng},set lastAng(v){lastAng=v},tubeCheckStuck,tmoves,tapply,FALL_IV,FALL_BURST,
  FALL_TWO,FALL_SIM,FALL_SPD,FALL_WTOL,FALL_NEAR,M2_HEAD,M2_PACE,M2_ACC,M2_WAIT,M2_CH,M2_STUN_T,M2_STUN_CD,M2_BOSS_N,M2_BOSS_T,M2_END_DL,m2Pace,m2Eval,m2Resolve,m2SetPace,M2_CD,M2_FIRE,slotX:i=>dx(i),DYV:DY,fallLevel,FYV:BKY,tick,get LEN(){return LEN},get gameT(){return gameT},get M1_HITNP(){return M1_HITNP},set M1_HITNP(v){M1_HITNP=!!v},M1_HS,m1HoleM,ACC1,ACC1R,
  get reload(){return reload},tubeHint,tubeTap,solveTubes,pop,castDir,aimDir,liveCols,SP,fireAt,cannonTap,COLX,COLY,tubeLevel,get S(){return S},
- get state(){return state},navBack,histArm,get histOn(){return histOn},inputReset,appPause,get ambOn(){return ambOn},recMerge,CLK_BACK,startMode,tubePick,fallTap,at,get ammo(){return ammo},bucketX,beginGame,newLevel,pointer,draw,setMuted:m=>{muted=m},slotOf,
+ get state(){return state},navBack,histArm,get histOn(){return histOn},inputReset,appPause,get ambOn(){return ambOn},recMerge,CLK_BACK,startMode,tubePick,fallTap,at,get ammo(){return ammo},bucketX,beginGame,newLevel,pointer,draw,setMuted:m=>{muted=m},setMute,setBgm,setAllSound,audOff,slotOf,
  slotPos,land,setPath,zumaLevel,startChapter,useItem,zpts,resamp,ZL,get SX(){return SX},get SY(){return SY},get foxAng(){return foxAng},
  get fx(){return fx},get shots(){return shots},
  setNLV:a=>{for(let i=1;i<=4;i++)if(a[i]>0)NLV[i]=a[i]|0;selSeen=false;selScroll=0;selVel=0;selDrag=null},get selScroll(){return selScroll},set selScroll(v){selScroll=selClamp(v)},selMax,selNext,selScrollTo,selSync,SEL_TOP,selBot,selRows,get selVel(){return selVel},star3Need,heartWatch,get hHT(){return hHT},get T(){return T},
