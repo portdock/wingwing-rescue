@@ -1646,7 +1646,7 @@ function runLoad(n){let o=null;try{o=JSON.parse(lsGet('cs_run')||'null')}catch(e
  if(ok&&(Object.keys(pk).length||Number.isInteger(o.pend))){RUN={pk,next:n,pend:Number.isInteger(o.pend)?o.pend:null}}else if(n>1&&o&&typeof o==='object'&&o.pk&&(Object.keys(o.pk).length||Number.isInteger(o.pend))&&!ok)runSoft();else runReset()} // 저장된 런이 있는데 다른 장(오늘의 도전·예전 장)을 시작하면 저장은 두고 이 판만 퍼크 없이(M1-2). 장 1 시작·저장 없음·깨짐은 새 런 // 저장값이 깨졌거나 이어 가는 장이 아니면 새 런(퍼크 없음)
 function perkOffer(lv){const c=PERKS.filter(p=>pkl(p.id)<(p.max||PERK_MAX)&&(p.id!=='heart'||lv%HEART_EVERY===0)).map(p=>p.id);for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}return c.slice(0,3)}
 function openPerk(lv){const c=perkOffer(lv);if(!c.length)return false;PUI={lv,cards:c,t:0,at:performance.now()};state='perk';joy=null;fireP=null;swapP=null;shots.length=0;fx.length=0;banner=null;return true}
-function perkChoose(i){if(state!=='perk'||!PUI.cards[i])return false;const id=PUI.cards[i];RUN.pk[id]=(RUN.pk[id]|0)+1;RUN.next=PUI.lv+1;RUN.pend=null;runSave();PUI.cards=[];state='play';newLevel(PUI.lv+1,true);tapLock=performance.now()+450;PKPOP={id,at:performance.now()};return true}
+function perkChoose(i){if(state!=='perk'||!PUI.cards[i])return false;const id=PUI.cards[i];RUN.pk[id]=(RUN.pk[id]|0)+1;RUN.next=RUN.next<0?-1:PUI.lv+1;RUN.pend=null;runSave();/* 디테일패스23: 예전 장·오늘의 도전(next<0)에서 카드를 골라도 이어 가던 저장 런을 덮어쓰지 않음(runSave 가 next<0 이면 건너뜀) */PUI.cards=[];state='play';newLevel(PUI.lv+1,true);tapLock=performance.now()+450;PKPOP={id,at:performance.now()};return true}
 function perkGlyph(id,px,py,sz){const u=sz/100,O='#fff6d8',D='#4a3020';x.save();x.translate(px,py);x.lineCap='round';x.lineJoin='round';
  const dot=(a,b,r,c)=>{x.fillStyle=c;x.beginPath();x.arc(a*u,b*u,r*u,0,7);x.fill();x.lineWidth=3.5*u;x.strokeStyle=O;x.stroke();x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.arc((a-r*.3)*u,(b-r*.35)*u,r*.28*u,0,7);x.fill()};
  if(id==='fan'){x.strokeStyle='rgba(74,48,32,.55)';x.lineWidth=3*u;x.setLineDash([5*u,6*u]);for(const a of [-.62,0,.62]){x.beginPath();x.moveTo(0,40*u);x.lineTo(Math.sin(a)*70*u,40*u-Math.cos(a)*70*u);x.stroke()}x.setLineDash([]);dot(0,44,12,'#ffb25e');for(const a of [-.62,0,.62])dot(Math.sin(a)*70,42-Math.cos(a)*70,17,'#ff8a5a')} // 부채꼴: 한 곳에서 세 발이 퍼져 나감
@@ -1786,7 +1786,7 @@ function m2SetPace(over){if(!S||S.mode!==2)return;S.pace=Object.assign({},S.pace
 const AMMO_MIX=[[2,3,4],[1,2,3,4],[1,2,3,4,5],[1,2,3,4],[1,2,3,4],[1,1,2,3,4],[1,1,1,2,3],[1,1,2,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,2,3],[1,1,1,1,1,2,3],[1,1,1,1,1,2,3],[1,1,1,1,1,2,3]];function ammoMix(lv){return AMMO_MIX[Math.min(lv,AMMO_MIX.length)-1]} // 모드②: 장별 탄수 후보(1~6 혼합, 총합은 항상 구슬 수 이상)
 function cannonTap(px,py){if(S.over)return;
  for(let i=0;i<S.duty.length;i++)if(Math.hypot(px-dx(i),py-DY)<56){slotReturn(i);return} // 슬롯 보관: 슬롯 대포를 탭하면 열 맨 앞으로 되돌아가 자리가 빈다
- for(let i=0;i<4;i++){if(Math.hypot(px-COLX[i],py-COLY)<56&&S.cols[i].length){if(S.duty.length>=S.slots){S.nospace++;if(!fx.some(f=>f.k==='txt'&&f.txt==='자리가 없어요'&&f.t<.6))fx.push({k:'txt',x:270,y:DY-60,t:0,txt:'자리가 없어요',big:false});play('hit_1',.25,.7);return}
+ for(let i=0;i<4;i++){if(Math.hypot(px-COLX[i],py-COLY)<56&&S.cols[i].length&&!(S.cols[i][0].rtT>T)){if(S.duty.length>=S.slots){S.nospace++;if(!fx.some(f=>f.k==='txt'&&f.txt==='자리가 없어요'&&f.t<.6))fx.push({k:'txt',x:270,y:DY-60,t:0,txt:'자리가 없어요',big:false});play('hit_1',.25,.7);return}
  const c=S.cols[i].shift();c.cd=.25;c.col=i;c.ph=S.tapped*53;c.sh=0;c.fly=.2;c.fx0=COLX[i];c.fy0=COLY-4;S.duty.push(c);fx.push({k:'ring',x:COLX[i],y:COLY-4,c:COL[c.c],t:0});S.tapped++;bounce[c.c]=.25;play('hit_1',.55,1.55);return}}} // «톡»: 같은 녹음 소리를 높고 가볍게(재생 속도만)
 function slotReturn(i){const cn=S.duty[i];if(!cn||cn.ammo<=0)return;m2Add({k:'rt',cn:{c:cn.c,fast:cn.fast,max:cn.max,ammo:cn.ammo},x0:cpx(cn,i),y0:DY,x1:COLX[cn.col],y1:COLY+22,t:0,life:.3});cn.rtT=T+.3;S.duty.splice(i,1);S.cols[cn.col].push(cn);cn.cd=0;S.returns++;bounce[cn.c]=.25;play('hit_1',.3,1.2);fx.push({k:'txt',x:dx(i),y:DY-50,t:0,txt:'돌아가요',big:false})}
 function isIdle(cn){return !S.balls.some(b=>b.d>=0&&b.c===cn.c&&!b.tg&&!(b.gh>0))} // 지금 쏠 수 있는 같은 색 구슬이 없음
@@ -1930,7 +1930,7 @@ function m2Tick(dt){
   for(let i=S.duty.length-1;i>=0;i--){const cn=S.duty[i];cn.cd-=dt;const has=S.balls.some(b=>b.c===cn.c&&!(b.gh>0));if(cn.ammo<=0||!has){if(cn.cd<-.25||!has){S.duty.splice(i,1)}continue}if(cn.cd<=0&&cn.ok){const tg=S.balls.find(b=>b.d>=0&&b.c===cn.c&&!b.tg&&!(b.gh>0)&&inRange(cn,i,b)); /* 사슬 머리에 가장 가까운(앞쪽) 같은 색부터 */ if(tg){tg.tg=true;cn.ammo--;cn.cd=S.cd*(cn.fast?M2_FASTCD:1);shots.push({c:cn.c,b:tg,t:0,dur:.2,sx:cpx(cn,i),sy:DY});lunge[cn.c]=.16;m2Fire(cn,i,tg)}}}
   // 막힘: 슬롯이 가득 차고 전부 쉬는 중인데(쏠 목표 없음) 쏠 수 있는 구슬이 화면에 있으면 → STUCK_T 지나 하트 -1, 가장 오래된 대포를 되돌려 자리를 낸다(계속 진행)
   const full=S.duty.length>=S.slots&&S.duty.length>0&&S.duty.every(isIdle)&&S.balls.some(b=>b.d>=0&&!b.tg&&!(b.gh>0));
-  if(full){S.stuckT+=dt;if(S.stuckT>=STUCK_T){S.stuckT=0;S.stuckN++;S.hearts--;redFlash=.5;shake=.25;play('castle_hit',.9);fx.push({k:'txt',x:270,y:380,t:0,txt:'자리가 막혔어요!',big:true});if(S.hearts<=0){finish(false)}else slotReturn(0)}}else S.stuckT=0}
+  if(full){S.stuckT+=dt;if(S.stuckT>=STUCK_T){S.stuckT=0;S.stuckN++;S.hearts--;redFlash=.5;shake=.25;play('castle_hit',.9);fx.push({k:'txt',x:270,y:380,t:0,txt:'자리가 막혔어요!',big:true});if(S.hearts<=0){finish(false)}else{const ri=S.duty.findIndex(k=>k.ammo>0);slotReturn(ri>=0?ri:0)}}}else S.stuckT=0}
 } // 모드② 의 사슬 뒤 갱신: 출동·발사·막힘(원래 tick() 안)
 // ---- 첫 판 안내(2026-12-20 12라운드): 처음 한 번만(저장 cs_tut.m2) 글자 없이 손가락이 «맞는 색 대포 탭 → 대기 슬롯으로 올라감 → 쏨» 을 시연. 시험(__manual)에서는 꺼짐
 function m2TutDone(){try{const o=JSON.parse(lsGet('cs_tut')||'{}');return !!(o&&o.m2)}catch(e){return false}}
@@ -2072,16 +2072,16 @@ function tubeToast(txt,col){S.toast={txt,t:0,col:col||'#fff6d8'}}
 function tubeFz(){const fz=tfz(S.tubes,S.ice);return fz||[]}
 function tubePathMap(){const m=new Map();let t=S.start.map(a=>a.slice());for(const [f,to] of S.sol){m.set(tkeyP(t,S.ice),[f,to]);t=tpush(t,f,to)}return m}
 function tubeHint(){if(S.over)return;if(S.hint){S.hint.t=0;play('hit_1',.2,1.5);return} // 힌트가 이미 떠 있으면 다시 눌러도 횟수를 깎지 않고 맥박만 다시(연타로 3개가 한꺼번에 사라지던 버그)
- if(S.hints<=0){tubeToast('힌트를 다 썼어요');return}
+ if(S.hints<=0){tubeToast('힌트를 다 썼어요');play('hit_1',.2,.7);return}
  // ① 저장된 풀이 위에 있으면 바로(정확·즉시) ② 아니면 풀이기(A*)로 계산 — 빈 통 1개짜리 큰 판은 오래 걸려 시간을 더 줌 ③ 못 찾으면 «되돌려 보세요»(풀이 불가 선언은 아님)
  if(!S.pathMap)S.pathMap=tubePathMap();let mv=S.pathMap.get(tkeyP(S.tubes,S.ice));
- if(!mv){let sol=null;try{sol=solveTubes(S.tubes.map(a=>a.slice()),400000,S.emp<=1?900:350)}catch(e){sol=null} /* M3-4: 풀이기가 예외(재귀 한도)를 내도 «길을 못 찾았어요» 토스트로 */ if(sol&&sol.length)mv=sol[0]}
+ if(!mv&&!S.stuck){let sol=null;try{sol=solveTubes(S.tubes.map(a=>a.slice()),400000,S.emp<=1?900:350)}catch(e){sol=null} /* M3-4: 풀이기가 예외(재귀 한도)를 내도 «길을 못 찾았어요» 토스트로 */ if(sol&&sol.length)mv=sol[0]}
  if(!mv){tubeToast('길을 못 찾았어요 · 되돌려 보세요','#ffd0d8');play('hit_1',.2,.7);return}
  const sol=[mv];
  S.hint={f:sol[0][0],to:sol[0][1],t:0};S.hints--;S.sel=-1;play('hit_1',.3,1.5)}
 function tubeReveal(){let any=false;for(let i=0;i<S.tubes.length;i++){const m=Math.max(0,S.tubes[i].length-1);if(S.hid[i]>m){S.hid[i]=m;S.revT[i]=0;any=true}}if(any)play('hit_1',.25,1.7)} // 비밀 통: 위가 비면 새 맨 위 구슬이 «뿅» 공개(한 번 공개되면 그대로)
 function tubePick(i){tubeTipOff();if(S.over)return;const t=S.tubes;S.hint=null;const fz=tubeFz();
- if(fz.indexOf(i)>=0){S.sel=-1;S.bad={i,f:i,t:0};tubeToast('얼음 통이에요 · 다른 통을 하나 완성하면 녹아요','#cfeeff');play('hit_1',.2,.6);return}
+ if(fz.indexOf(i)>=0){S.sel=-1;S.bad={i,f:i,t:0};tubeToast('얼음 통이에요 · 하나 완성하면 녹아요','#cfeeff');play('hit_1',.2,.6);return}
  if(S.sel<0){if(t[i].length&&!tcomp(t[i])){S.sel=i;S.selT=0;play('hit_1',.3,1.3)}else{S.bad={i,f:i,t:0};play('hit_1',.2,.7)}return}
  if(S.sel===i){S.sel=-1;play('hit_1',.2,1);return}const f=S.sel,A2=t[f],B2=t[i];S.sel=-1;if(!A2.length)return;const c=A2[A2.length-1];let g=0;while(g<A2.length&&A2[A2.length-1-g]===c)g++;
  if(B2.length>=TC||(B2.length&&B2[B2.length-1]!==c)||(!B2.length&&g===A2.length)){play('hit_1',.2,.7);S.bad={i,f,t:0};return}
@@ -2111,8 +2111,8 @@ function tubeResultExtra(){if(!S.over||!S.win||!S.rec)return;const a=Math.min(1,
  x.restore()}
 function tubeCheckStuck(){if(S.over){S.stuck=false;return}const t=S.tubes;let st=false;if(!tsolved(t)){if(!tmoves(t,S.ice).length)st=true;else{let r=null,sk=false;try{r=tdfs(t.map(a=>a.slice()),40000,25,S.ice)}catch(e){sk=true} /* M3-4: 예외면 «막힘 아님» */ if(!r&&!sk&&!solveStopped)st=true}}
  S.stuck=st;if(st){tubeToast('막혔어요!','#ffd0d8');play('hit_1',.3,.6)}}
-function tubeUndo(){if(S.over||!S.hist.length)return;tubeSnap(-1);const [f,t,k]=S.hist.pop(),sl=S.tubes[t].length,dl=S.tubes[f].length,c=S.tubes[t][sl-1];for(let q=0;q<k;q++)S.tubes[f].push(S.tubes[t].pop());const pm=S.moves;S.moves=Math.max(0,S.moves-1);tubeStarCheck(pm,S.moves);S.sel=-1;S.hint=null;if(S.cel)delete S.cel[t];if(S.celP)delete S.celP[t];tubeFly(t,f,k,sl,dl,c,false,false);play('hit_1',.3,1.2);tubeCheckStuck()}
-function tubeLevelRestart(){tubeSnap(-1);S.tubes=S.start.map(a=>a.slice());S.hist=[];S.moves=0;S.sel=-1;S.hint=null;S.stuck=false;S.cel=null;S.hid=S.hid0.slice();S.revT={};S.melt={};S.fzPrev=null;S.toast=null;S.sd=[];S.sdT=undefined;S.tw={};S.snap={};S.celP={};S.sp=[];play('hit_1',.3,.9)}
+function tubeUndo(){if(S.over||!S.hist.length)return;tubeSnap(-1);const [f,t,k]=S.hist.pop(),sl=S.tubes[t].length,dl=S.tubes[f].length,c=S.tubes[t][sl-1];for(let q=0;q<k;q++)S.tubes[f].push(S.tubes[t].pop());const pm=S.moves;S.moves=Math.max(0,S.moves-1);tubeStarCheck(pm,S.moves);S.sel=-1;S.hint=null;if(S.cel)delete S.cel[t];if(S.celP)delete S.celP[t];if(S.sp)S.sp=S.sp.filter(q=>q.i!==t);tubeFly(t,f,k,sl,dl,c,false,false);play('hit_1',.3,1.2);tubeCheckStuck()}
+function tubeLevelRestart(){tubeSnap(-1);S.tubes=S.start.map(a=>a.slice());S.hist=[];S.moves=0;S.sel=-1;S.bad=null;S.hint=null;S.stuck=false;S.cel=null;S.hid=S.hid0.slice();S.revT={};S.melt={};S.fzPrev=null;S.toast=null;S.sd=[];S.sdT=undefined;S.tw={};S.snap={};S.celP={};S.sp=[];play('hit_1',.3,.9)}
 function tubeMeltFx(i){const r=tubeRect(i);S.melt[i]=0;play('crit',.35,1.5);for(let q=0;q<14;q++){const an=Math.random()*6.28,sp=90+Math.random()*190;fx.push({k:'p',x:r.x+r.w/2+(Math.random()-.5)*r.w,y:r.y+r.h*Math.random(),vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-80,c:'#bfeaff',s:q%2,t:0,life:.8})}}
 function tubeTick(dt){if(S.tip)S.tip.t+=dt;if(S.sp.length){for(const q of S.sp)q.t+=dt;S.sp=S.sp.filter(q=>q.t<1.1)}if(S.hint){S.hint.t+=dt}if(S.bad){S.bad.t+=dt;if(S.bad.t>.35)S.bad=null}if(S.sel>=0)S.selT=(S.selT||0)+dt;
  if(S.toast){S.toast.t+=dt;if(S.toast.t>1.7)S.toast=null}
@@ -2171,7 +2171,7 @@ function tubeHand(px,py,s,press){x.save();x.translate(px,py);x.scale(s*(1-.1*pre
  x.beginPath();x.roundRect(-17,24,34,32,13);x.fill();x.stroke();x.beginPath();x.ellipse(-18,40,7,11,.5,0,7);x.fill();x.stroke();x.beginPath();x.roundRect(-7.5,0,15,36,7.5);x.fill();x.stroke();x.shadowColor='transparent';x.beginPath();x.roundRect(-5,18,10,12,5);x.fill();x.restore()} // 손가락 아이콘(끝이 (0,0))
 // ---- 첫 판 안내(2026-12-20 12라운드): 처음 한 번만(저장 cs_tut.m3) 글자 없이 손가락이 «통 탭(들어 올림) → 다른 통 탭(옮김)» 을 시연. 시험(__manual)에서는 꺼지고 옛 힌트(S.tip)가 그대로 남음
 function m3TutDone(){try{const o=JSON.parse(lsGet('cs_tut')||'{}');return !!(o&&o.m3)}catch(e){return false}}
-function m3TutMark(){let o={};try{o=JSON.parse(lsGet('cs_tut')||'{}')||{}}catch(e){o={}}if(!o||typeof o!=='object')o={};o.m3=1;lsSet('cs_tut',JSON.stringify(o));lsSet('cs_m3tip','1')}
+function m3TutMark(){let o={};try{o=JSON.parse(lsGet('cs_tut')||'{}')||{}}catch(e){o={}}if(!o||typeof o!=='object'||Array.isArray(o))o={};o.m3=1;lsSet('cs_tut',JSON.stringify(o));lsSet('cs_m3tip','1')}
 function m3TutInit(){if(!window.__manual&&!m3TutDone()&&S.sol&&S.sol.length){S.tip=null;S.tut={t:0,step:0}}else S.tut=null}
 function m3TutMove(){if(!S.pathMap)S.pathMap=tubePathMap();return S.pathMap.get(tkeyP(S.tubes,S.ice))||null} // 풀이 위의 다음 한 수 [from,to](없으면 안내 없음)
 function m3TutTick(dt){const tt=S.tut;if(!tt)return;tt.t+=dt;const mv=m3TutMove(),st=mv&&S.sel===mv[0]?1:0;if(st!==tt.step){tt.step=st;tt.t=0}}
@@ -2317,7 +2317,7 @@ function drawFall(){x.fillStyle='rgba(30,18,10,.2)';x.fillRect(0,70,W,H-70);
  if(S.slowT>0){x.fillStyle='rgba(150,215,255,'+Math.min(.2,S.slowT*.2)+')';x.fillRect(0,70,W,H-70)}
  for(const d of S.drops){if(d.go)continue;const k=Math.max(0,Math.min(1,(d.y-MISSY+300)/300));x.globalAlpha=.1+.18*k;x.fillStyle='#1c1208';x.beginPath();x.ellipse(d.x,MISSY+4,30-8*(1-k),8-2*(1-k),0,0,7);x.fill();x.globalAlpha=1} // 떨어질 자리 그림자(가까울수록 진해짐)
  if(S.ch&&S.ch.t>0)fallCheer();
- for(const d of S.drops){let px=d.x,py=d.y,sc=1,al=1,rot=Math.sin(T*3+d.x*.05)*.1;if(d.go){const f=Math.min(1,d.fl);if(d.ms){py=d.y+f*46;sc=1-.3*f;al=1-f;rot=f*.5}else{const tx=bucketX(d.to),ty=BKY;px=d.x+(tx-d.x)*f;py=d.y+(ty-d.y)*f;sc=1-.5*f;rot*=1-f}}else al=Math.min(1,(d.y-96)/44); // 맨 위에서 서서히 나타남(진행 바에 잘리지 않게)
+ for(const d of S.drops){let px=d.x,py=d.y,sc=1,al=1,rot=Math.sin(T*3+d.x*.05)*.1;if(d.go){const f=Math.min(1,d.fl);if(d.ms){py=d.y+f*46;sc=1-.3*f;al=1-f;rot=f*.5}else{const tx=bucketX(d.to),ty=BKY;px=d.x+(tx-d.x)*f;py=d.y+(ty-d.y)*f;sc=1-.5*f;rot*=1-f}}else al=Math.max(0,Math.min(1,(d.y-96)/44)); // 맨 위에서 서서히 나타남(진행 바에 잘리지 않게)
   x.globalAlpha=al;x.save();x.translate(px,py);x.rotate(rot);if(d.gold)drawGoldOrb(sc);else ball(d.c,0,0,sc,false,d.sim&&!cbOn?SIMC[d.c]:null);x.restore();if(d.bolt)drawBoltBadge(px+24*sc,py-24*sc);x.globalAlpha=1;
   if(d.gold&&!d.go){for(let q=0;q<3;q++){const a=T*2+q*2.1,r2=38+4*Math.sin(T*5+q);x.fillStyle='#fff6b0';x.globalAlpha=.5+.5*Math.sin(T*6+q*2);starShape(px+Math.cos(a)*r2,py+Math.sin(a)*r2,5,2);x.fill()}x.globalAlpha=1}
   else if(!d.go&&d.y>MISSY-250){const k=.5+.5*Math.sin(T*10);x.strokeStyle='rgba(255,90,110,'+(.4+.5*k)+')';x.lineWidth=4;x.beginPath();x.arc(px,py,36,0,7);x.stroke()}}
@@ -2370,9 +2370,9 @@ function fallTutDone(){try{const o=JSON.parse(lsGet('cs_tut')||'{}');return !!(o
 function fallTutMark(){let o={};try{o=JSON.parse(lsGet('cs_tut')||'{}')||{}}catch(e){o={}}if(!o||typeof o!=='object')o={};o.m4=1;lsSet('cs_tut',JSON.stringify(o))}
 function fallTutInit(){S.tut=(!window.__manual&&!fallTutDone())?{t:0,cy:0}:null}
 function fallTutDrop(){let low=null;for(const d of S.drops)if(!d.go&&!d.gold&&d.y>120&&d.y<MISSY-60&&(!low||d.y>low.y))low=d;return low} // 안내가 가리킬 슬라임: 화면에 보이는 가장 아래 것
-function fallTutPointer(px,py){const tt=S.tut,n=S.drops.reduce((a,d)=>a+(d.go?1:0),0),sn=tt?{st:S.strike,wn:S.wrongN,sk:S.streak,h:S.hearts,g:S.gf?S.gf.length:0}:null;
+function fallTutPointer(px,py){const tt=S.tut,n=S.drops.reduce((a,d)=>a+(d.go?1:0),0),sn=tt?{st:S.strike,wn:S.wrongN,sk:S.streak,h:S.hearts,g:S.gf?S.gf.length:0,tp:S.tip,ts:fallTipSeen}:null;
  if(tt&&py<MISSY-20){let g=null,gd=60;for(const d of S.drops)if(!d.go&&!d.gold){const e=Math.hypot(px-d.x,py-d.y);if(e<gd){gd=e;g=d}}if(g){px=bucketX(g.c);py=BKY}} // M4-1: 안내 중 떨어지는 슬라임을 직접 탭하면 그 색 통을 탭한 것으로
- fallTap(px,py);if(tt&&S.tut===tt){if(S.drops.reduce((a,d)=>a+(d.go?1:0),0)>n){S.tut=null;fallTutMark()}else{if(S.wrongN>sn.wn){S.strike=sn.st;S.wrongN=sn.wn;S.streak=sn.sk;S.hearts=sn.h;if(S.gf)S.gf.length=sn.g;S.brk=null;S.wrongT=0;S.heartT=0}if(!S.over)tt.t=1.2}}} // 못 담으면 벌 없이(알갱이·틀린 수·연속·하트 원복) 시연을 처음부터 다시 // 담기면 안내 끝(저장), 못 담으면 벌 없이 시연을 처음부터 다시
+ fallTap(px,py);if(tt&&S.tut===tt){if(S.drops.reduce((a,d)=>a+(d.go?1:0),0)>n){S.tut=null;fallTutMark()}else{if(S.wrongN>sn.wn){S.strike=sn.st;S.wrongN=sn.wn;S.streak=sn.sk;S.hearts=sn.h;if(S.gf)S.gf.length=sn.g;S.brk=null;S.wrongT=0;S.heartT=0;S.tip=sn.tp;fallTipSeen=sn.ts}if(!S.over)tt.t=1.2}}} // 못 담으면 벌 없이(알갱이·틀린 수·연속·하트 원복) 시연을 처음부터 다시 // 담기면 안내 끝(저장), 못 담으면 벌 없이 시연을 처음부터 다시
 function fallTutDraw(){const tt=S.tut;if(!tt||S.over)return;const d=fallTutDrop();if(!d){tt.cy=0;return}const t=tt.t-1.2;if(t<0)return;
  const k=d.c,bx=bucketX(k),cy=t%3,al=Math.min(1,t/.4)*(cy>2.6?Math.max(0,(3-cy)/.4):1),e=u=>u*u*(3-2*u),tipx=bx+28,tipy=BKY+34;
  x.save();x.globalAlpha=al;let hx=tipx,hy=tipy,pr=0;
