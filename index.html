@@ -788,7 +788,7 @@ function gmBtn(c,ic1,badge,dot,rot){const pr=pressIn(c[0]-c[2],c[1]-c[2],c[2]*2,
  if(dot){redDot(c[0]+c[2]-3,c[1]-c[2]+5,8)}x.restore()}
 function drawGamesMeta(){if(!REC)return;const FG=flowOn(),c=GM_AVA,pr=pressIn(c[0]-c[2],c[1]-c[2],c[2]*2,c[2]*2);if(!FG||fb('ava')){x.save();if(pr){x.translate(c[0],c[1]);x.scale(.94,.94);x.translate(-c[0],-c[1])}
  x.fillStyle='rgba(255,246,226,.9)';x.strokeStyle='#e0b878';x.lineWidth=3;x.beginPath();x.arc(c[0],c[1],c[2],0,7);x.fill();x.stroke();img('bee_happy',c[0],c[1]+2+Math.sin(T*3)*1.5,62);
- if(avaNew().length){redDot(c[0]+c[2]-4,c[1]-c[2]+8,9);avaTwinkle(c[0],c[1],c[2])}x.restore();grHubPill(c[0],c[1]+c[2]+16);grHubBuddy(c[0],c[1])}
+ if(avaNew().length){redDot(c[0]+c[2]-4,c[1]-c[2]+8,9);avaTwinkle(c[0],c[1],c[2])}x.restore();grHubPill(c[0],c[1]+c[2]+8);grHubBuddy(c[0],c[1])}
  const st=attStreak();if(!attBlaze&&(!FG||fb('rec'))){x.globalAlpha=st>0?1:.45;const fl=st>0?1+.05*Math.sin(T*9)+.03*Math.sin(T*13):1;x.save();x.translate(112,46);x.scale(fl,fl*(1+.04*Math.sin(T*7)));ic('ui_streak',0,-12,38);x.restore();const sts=st>99?'99+':String(st);txtL(sts,132,45,sts.length<=2?28:22,'#ffe36e','#4a3020');x.globalAlpha=1}
  if(!FG||fb('dex')){const nb2=dexCount()>=DEX.length?-2:dexNextFree();hubBake('nb|'+dexCount()+'|'+starNeed()+'|'+nb2,60,70,260,70,()=>drawNextBar(100,104,88))}
  const P=gmPos();if(P.rec)gmBtnF('rec',P.rec,'ui_journey');const d=dcEnsure();if(P.dc)gmBtnF('dc',P.dc,'ui_today',undefined,!!(d&&!d.bn));if(P.dex){const nd=dexUnseen().length,ph=T%2.6;gmBtnF('dex',P.dex,'ui_book',dexCount(),nd>0,nd>0&&ph<.75?Math.sin(ph*24)*.22*(1-ph/.75):0)}if(attBlaze&&(!FG||fb('rec')))drawBlaze();rwHubDraw()}
@@ -2628,15 +2628,16 @@ function rwStartPerkDue(n){try{return n===1&&rwOn()&&RUN&&RUN.next!==-1&&!perkTo
 // ---- 화면(2c): 허브 아바타 아래 «Lv» 알약(진행 막대 겸용) · 레벨이 오른 판의 카드 ----
 const GR_UNLOCK={2:['s','보따리 +1칸'],4:['c','응원 1번'],6:['h','힌트 +1'],8:['p','시작 퍼크'],10:['s','보따리 +1칸']}; // 레벨 → 새로 생기는 득(아이콘 종류, 이름)
 function grNextUnlock(lv){for(let l=lv+1;l<=10;l++)if(GR_UNLOCK[l])return l;return 0}
-function grHubPill(cx,cy){if(!rwOn())return;const R=gr(),n=grNextInfo(R.xp),w=64,h=26,x0=cx-w/2,y0=cy-h/2;x.save();
- x.fillStyle='rgba(60,90,140,.92)';x.beginPath();x.roundRect(x0,y0,w,h,13);x.fill();
- if(n.frac>0){x.save();x.beginPath();x.roundRect(x0,y0,w,h,13);x.clip();x.fillStyle='#6cb4f0';x.fillRect(x0,y0,w*n.frac,h);x.restore()}
- x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.roundRect(x0,y0,w,h,13);x.stroke();txt('Lv'+n.lv,cx,cy+7,20,'#fff','#2a4a7a');x.restore()}
+function grMedal(cx,cy,r,lv){x.save();shDisc(cx,cy,r,'rgba(90,58,30,.94)','rgba(0,0,0,.35)',8,3);x.strokeStyle='#e0b878';x.lineWidth=Math.max(3,r*.07);x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();x.strokeStyle='rgba(255,246,216,.35)';x.lineWidth=2;x.beginPath();x.arc(cx,cy,r*.84,0,7);x.stroke();txt('Lv',cx,cy-r*.2,Math.max(20,Math.round(r*.4)),'#fff6d8','#4a2a10');txt(String(lv),cx,cy+r*.62,Math.round(r*.95),'#ffe36e','#4a2a10');x.restore()} // 게임 단추(허브 동그라미)와 같은 갈색 원판·크림 테
+function grChip(cx,cy,w,h,label,on){x.save();if(!on)x.globalAlpha*=.6;if(!ic2('u_chip',cx-w/2,cy-h/2,w,h))rr(cx-w/2,cy-h/2,w,h,h/2,'#a8743c','#fff6d8');txt(label,cx,cy+h*.2,20,'#fff6d8','#4a2a10');x.restore()} // 나무 알약(추천·장 N 과 같은 그림)
+function grHubPill(cx,cy){if(!rwOn())return;const n=grNextInfo(gr().xp),c=GM_AVA;x.save();
+ if(n.frac>0&&!n.max){x.strokeStyle='#ffb25e';x.lineWidth=5;x.lineCap='round';x.beginPath();x.arc(c[0],c[1],c[2]+4,-Math.PI/2,-Math.PI/2+6.2832*n.frac);x.stroke()} // 아바타 둘레 주황 호 = 다음 레벨까지
+ grChip(cx,cy,62,30,'Lv'+n.lv,true);x.restore()}
 function grUnlockIcon(k,cx,cy,sz){if(k==='s')rwBagIcon('s',cx,cy,sz);else if(k==='h'||k==='b')rwBagIcon('b',cx,cy,sz);else if(k==='c'){x.fillStyle='rgba(255,255,255,.92)';x.strokeStyle='#ffa6bc';x.lineWidth=3.5;x.beginPath();x.arc(cx,cy,sz*.62,0,7);x.fill();x.stroke();heart(cx,cy+1,sz*.3,'#ff6a86')}else if(!ic('pk_fan',cx,cy,sz*1.2)){x.fillStyle='#ffb066';x.beginPath();x.arc(cx,cy,sz*.5,0,7);x.fill()}}
 function grLvUp(){return !!(S&&S.win&&S.gr&&S.gr.lv1>S.gr.lv0)}
 function grCardLevel(tl,A,y){const g=S.gr;if(!g||g.lv1<=g.lv0)return;cardBg(70,y,400,132,28,'rgba(255,246,226,.94)','#6cb4f0');
  const sc=mBack(Math.min(1,Math.max(0,tl-.05)/.45)),cx=140,cy=y+66;if(!S.qSnd.lv){S.qSnd.lv=1;play('milestone',.7,1.2);haptic(16)}
- x.save();x.translate(cx,cy);x.scale(sc,sc);x.fillStyle='#5a8fd0';x.beginPath();x.arc(0,0,48,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=5;x.stroke();txt('Lv',0,-8,24,'#dff0ff','#2a4a7a');txt(String(g.lv1),0,32,44,'#fff','#2a4a7a');x.restore();
+ x.save();x.translate(cx,cy);x.scale(sc,sc);grMedal(0,0,52,g.lv1);x.restore();
  if(sc>.9)resCardSpark(cx,cy,tl-.3,8);
  const u=GR_UNLOCK[g.lv1],nx=grNextUnlock(g.lv1),a=Math.max(0,Math.min(1,(tl-.35)/.3));x.save();x.globalAlpha=A*a;
  rwName('윙윙이 Lv'+g.lv1+'!',340,y+46,200,34);
@@ -2664,23 +2665,23 @@ function drawGrowth(){screenBase('윙윙이 성장');
  x.save();x.fillStyle='rgba(90,60,30,.14)';x.beginPath();x.ellipse(150,330,70,12,0,0,7);x.fill();x.restore();
  img('bee_happy',150,232+b,196);
  txt('윙윙이',372,172,40,'#a8601a','#fff');
- x.save();x.translate(372,246);x.fillStyle='#5a8fd0';x.beginPath();x.arc(0,0,48,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=5;x.stroke();txt('Lv',0,-8,22,'#dff0ff','#2a4a7a');txt(String(n.lv),0,32,46,'#fff','#2a4a7a');x.restore();
- grBarDraw(56,332,428,34,n.frac,'#8ecbff','#4a90d0');
- txt(n.max?'최고 레벨!':'다음 레벨까지 '+(n.need-n.have)+'승',W/2,357,24,'#fff','#2a4a7a');
+ grMedal(372,246,54,n.lv);
+ rwBar(56,349,428,30,n.max?1:n.frac,'#ffd23e');
+ txt(n.max?'최고 레벨!':'다음 레벨까지 '+(n.need-n.have)+'승',W/2,358,24,'#fff6d8','#4a2a10');
  const rows=[2,4,6,8,10],nx=grNextUnlock(n.lv-1+ (n.lv>=GR_LV_AT.length?1:0));
  rows.forEach((lv,i)=>{const y=396+i*100,on=n.lv>=lv,isNx=!on&&lv===rows.find(v=>n.lv<v),u=GR_UNLOCK[lv];
   cardBg(30,y,480,90,28,isNx?'rgba(255,242,200,.97)':'rgba(255,246,226,.9)',isNx?'#ffb25e':'#e0b878');
   x.save();if(!on&&!isNx)x.globalAlpha=.55;
-  x.fillStyle=on?'#5a8fd0':'#9aa8b8';x.beginPath();x.roundRect(48,y+22,78,46,23);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke();txt('Lv'+lv,87,y+57,28,'#fff','#2a4a7a');
+  grChip(87,y+45,84,44,'Lv'+lv,true);
   grUnlockIcon(u[0],172,y+45,42);txtL(u[1],218,y+58,30,'#5a3a1a','#fff');x.restore();
-  if(on){x.fillStyle='#5fc46a';x.beginPath();x.arc(468,y+45,24,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=6;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(458,y+45);x.lineTo(465,y+53);x.lineTo(479,y+36);x.stroke()}
-  else if(isNx){const p=.5+.5*Math.sin(T*4);x.strokeStyle='rgba(255,178,94,'+(.6+.4*p)+')';x.lineWidth=5;x.beginPath();x.arc(468,y+45,22,0,7);x.stroke();ic('ui_journey',468,y+45,30)}
+  if(on){if(!ic('u_circle_ok',468,y+45,60)){x.fillStyle='#5fc46a';x.beginPath();x.arc(468,y+45,24,0,7);x.fill()}x.strokeStyle='#fff';x.lineWidth=7;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(457,y+46);x.lineTo(465,y+55);x.lineTo(480,y+36);x.stroke()}
+  else if(isNx){const p=.5+.5*Math.sin(T*4);x.save();x.translate(462,y+45);x.rotate(-.12);x.scale(1+.04*p,1+.04*p);rr(-34,-16,68,32,16,'#ff4f6e','#fff');txt('다음',0,7,20,'#fff');x.restore()}
   else ic('lock',468,y+45,32)});
  {const y=914;cardBg(30,y,480,176,34,'rgba(255,246,226,.94)','#6cb4f0');const bd=grBuddy();
   if(bd>=0){const t=grBdTier(bd);x.save();x.fillStyle='#fff';x.strokeStyle=t===2?'#ffb25e':t===1?'#6cb4f0':'#e0b878';x.lineWidth=5;x.beginPath();x.arc(120,y+88,64,0,7);x.fill();x.stroke();dexFit(bd,120,y+92+Math.sin(T*3)*3,104);x.restore();
    txtL('내 단짝',206,y+52,24,'#6a8fb8','#fff');txtL(DEX[bd][1],206,y+100,fitSz(DEX[bd][1],40,280),'#a8601a','#fff');txtL(grTierLine(bd),206,y+142,26,'#8a5a2a','#fff')}
   else{x.fillStyle='rgba(120,90,60,.16)';x.beginPath();x.arc(120,y+88,64,0,7);x.fill();txt('?',120,y+110,64,'rgba(120,90,60,.5)');txt('단짝을 골라요',320,y+80,32,'#a8601a','#fff');txt('도감에서 친구를 눌러요',320,y+120,22,'#8a5a2a','#fff')}
-  const r=GR_BUDDY_BTN;if(!u3('u_dex_sel',r[0],r[1],r[2],r[3],22)){x.fillStyle='#ffe9b0';x.strokeStyle='#e0b878';x.lineWidth=3;x.beginPath();x.roundRect(r[0],r[1],r[2],r[3],26);x.fill();x.stroke()}txt(bd>=0?'바꾸기':'고르기',r[0]+r[2]/2,r[1]+r[3]/2+9,26,'#a8601a','#fff6e2')}
+  const r=GR_BUDDY_BTN;btn('u_btng',r[0],r[1],r[2],r[3],bd>=0?'바꾸기':'고르기',24,'#fff','#a8601a')}
  hudMute()}
 // ==== file: src/playlog.js ====
 // ==== playlog.js — 플레이 기록(WW-LOG v1): 기기 안에만 쌓고, 테스터가 «복사» 해서 보낸다. 서버·외부 호출 없음 ====
