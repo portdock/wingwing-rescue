@@ -643,7 +643,7 @@ function dcDone(m){const d=dcEnsure();return !!(d&&d.dn[m])}
 // ---- 결과 처리(한 번): 플레이 수·최고 기록·첫 클리어 친구·오늘의 도전·별 보너스 친구 ----
 function stBest(m,lv){try{const o=JSON.parse(lsGet('cs_bst')||'{}');const v=o&&+o[m+'_'+lv];return Number.isFinite(v)&&v>0?Math.floor(v):0}catch(e){return 0}} // 장·모드별 최고점(결과 창 «최고»)
 function stBestSet(m,lv,v){try{if(!(v>stBest(m,lv)))return;let o={};try{o=JSON.parse(lsGet('cs_bst')||'{}')||{}}catch(e){o={}}o[m+'_'+lv]=Math.floor(v);lsSet('cs_bst',JSON.stringify(o))}catch(e){}}
-function metaTick(){if(!REC)return;flowTick();if(dexSet.length!==dexLen)dexSync();if(state==='play'&&S&&S.over&&!S.metaDone){S.metaDone=1;stBestSet(S.mode,S.lv,S.score);metaRun();flowAfterRun()}}
+function metaTick(){if(!REC)return;flowTick();try{grTick()}catch(e){}if(dexSet.length!==dexLen)dexSync();if(state==='play'&&S&&S.over&&!S.metaDone){S.metaDone=1;stBestSet(S.mode,S.lv,S.score);metaRun();flowAfterRun()}}
 function metaRun(){const m=S.mode,lv=S.lv,win=!!S.win;enResult(win);REC.pl=Math.min(1e9,REC.pl+1);S.mNew=[];S.mRec=false;if(!win){if(rwOn())rwLoss();recSave();return}
  const cl=REC.cl[m]||(REC.cl[m]=[]),first=!cl.includes(lv);if(first)cl.push(lv);
  const key=m+'-'+lv,val=m===3?(+S.moves||0):(+S.score||0),prev=REC.bs[key];
@@ -1454,7 +1454,7 @@ function tapEnd(px,py,cancel){if(!tapP)return false;if(px!==undefined){tapP.x=px
 function tapDo(px,py){return tapStart(-77,px,py)&&tapEnd()} // 봇·시험용: 한 번 톡
 const CTL_FIXED={jx:106,jy:H+BAND/2+2,fx:472,fy:H+BAND/2+2,sx:346,sy:H+BAND/2+2};function setCtl(){CTL=Object.assign({},CTL_FIXED)} // 컨트롤은 모든 장에서 같은 자리: 띠(y 960~1160) 안, 왼쪽 조이스틱·오른쪽 발사 버튼·그 사이(발사 쪽)에 교체 버튼. 12/22: 교체 판정 반지름 40→44(작은 폰 360x640 에서 지름 48.6px ≥ Android 48dp), 교체 중심 346 은 그대로(조이스틱과 빈 간격 120 유지), 발사 중심 462→472 로 옮겨 발사 판정(66)과 교체 판정 사이 틈 6→16(≈8.8px ≥ 8dp, 연타 오탭 방지). 발사 그림 오른쪽 끝 530(화면 안 8 여백 이상)
 let LK={b:null,tb:null,ang:null};
-function lockCone(){return LOCK_CONE_DEG>0?LOCK_CONE_DEG+AIM_DEG*pkl('aim')+ftAssist():0}
+function lockCone(){return LOCK_CONE_DEG>0?(LOCK_CONE_DEG+AIM_DEG*pkl('aim')+ftAssist())*(1+((S&&S.bdEye)?(S.bdEye===2?.2:.1):0)):0} // 12/24 단짝 «눈 밝음»: 조준 보정 원뿔 +10%/+20%
 function slotMatch(h){const sl=h&&slotOf(h);if(!sl)return false;for(const i of [0,1])if(S.qs[i]||runIf(S.balls,sl.idx,sl.kind,S.q[i])>=2)return true;return false} // 이 접촉으로 끼우면 입에 문 공·업은 공 중 하나가 같은 색 2개 이상을 잇나(특수 구슬은 늘)
 function qOK(b){return !!(S.qs[0]||S.qs[1]||b.c===S.q[0]||b.c===S.q[1])} // (시험·표시용) 이 공이 후보 색인가
 function lockTarget(b,dx,dy){const p=at(b.d),ox=p[0]-SX,oy=p[1]-SY,nx=-dy,ny=dx,k=ox*nx+oy*ny,lim=LOCK_SIDE*SP;let e=Math.max(-lim,Math.min(lim,k));if(Math.abs(e)<LOCK_SIDE_MIN*SP)e=(k<0?-1:1)*LOCK_SIDE_MIN*SP;return Math.atan2(-(p[1]-ny*e-SY),p[0]-nx*e-SX)} // 공 b 의 가장자리(조이스틱이 가리킨 쪽) 방향
@@ -1824,7 +1824,7 @@ function m2FxTick(dt){S.scT+=dt;if(S.sc>0&&S.scT>2.2&&!S.over)m2End();S.m2w=Math
  if(S.boss2&&!S.bin&&S.balls.length&&S.boss>-40&&!S.over){S.bin=1;const p0=at(S.boss),p=[Math.max(60,Math.min(W-60,p0[0])),p0[1]];m2Add({k:'sw',x:p[0],y:p[1],t:0,life:.6,r:120,c:'#ff8a6a'});m2Add({k:'sw',x:p[0],y:p[1],t:0,life:.45,r:80,c:'#fff'});for(let q=0;q<6;q++)m2Add({k:'sm',x:p[0]+(q-2.5)*14,y:p[1]+20,vx:(q-2.5)*30,vy:-20,t:0,life:.7,z:12});shake=Math.max(shake,.15);play('hit_1',.8,.55)} // 보스 등장: 쿵(충격 고리·먼지·살짝 흔들림)
  for(let i=m2f.length-1;i>=0;i--){const f=m2f[i];f.t+=dt;if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt;if(f.k==='st')f.vy+=560*dt;else if(f.k==='sp')f.vy+=200*dt;else if(f.k==='sm'){const q=Math.pow(.94,dt*60);f.vx*=q;f.vy*=q}}if(f.t>=f.life)m2f.splice(i,1)}
  if(S.over&&!S.m2done){S.m2done=1;m2End();if(S.win&&S.mxc>0){let o={};try{o=JSON.parse(lsGet('cs_m2best')||'{}')||{}}catch(e){o={}}const pv=+o[S.lv]||0;if(S.mxc>pv){S.m2nr=pv>0;o[S.lv]=S.mxc;lsSet('cs_m2best',JSON.stringify(o))}}}} // 장 안 최고 콤보를 cs_m2best({장:콤보}) 에 저장, 이전 기록이 있고 넘으면 신기록
-function m2Draw(){for(const f of m2f){const u=f.t/f.life;
+function m2Draw(){grEye2();for(const f of m2f){const u=f.t/f.life;
  if(f.k==='st'){const z=f.z*(1-u*.35);x.save();x.globalAlpha=Math.min(1,(1-u)*1.8);x.translate(f.x,f.y);x.rotate(f.rot+f.t*6);if(starSm())x.drawImage(starSm(),-z/2,-z/2,z,z);else{x.fillStyle='#ffe36e';starShape(0,0,z/2,z/4);x.fill()}x.restore()}
  else if(f.k==='sw'){x.save();x.globalAlpha=(1-u)*.9;x.strokeStyle=f.c;x.lineWidth=7*(1-u)+1.5;x.beginPath();x.arc(f.x,f.y,f.r*(.3+.7*Math.sqrt(u)),0,7);x.stroke();x.strokeStyle='#fff';x.globalAlpha=(1-u)*.6;x.lineWidth=2;x.stroke();x.restore()}
  else if(f.k==='sm'){x.save();x.globalAlpha=.55*(1-u);x.fillStyle='#fff6ec';x.beginPath();x.arc(f.x,f.y,f.z*(1+u*1.3),0,7);x.fill();x.restore()}
@@ -2332,7 +2332,7 @@ function drawFall(){x.fillStyle='rgba(30,18,10,.2)';x.fillRect(0,70,W,H-70);
  if(S.streak>=2&&!S.over){const pp=Math.max(0,S.cpop||0)/.35,sc=1+.25*Math.sin(pp*Math.PI),bt=S.bestM&&S.streak>S.bestM.c,tx='연속 ×'+S.streak;x.save();x.translate(W/2,124);x.scale(sc,sc);rr(-62,-18,124,36,18,bt?'rgba(30,70,36,.85)':'rgba(42,29,18,.75)',bt?'#9aeaa0':'#ffe36e');txt(tx,0,8,22,bt?'#c8ffd0':'#ffe36e');x.restore();if(bt)txt('신기록!',W/2,162,20,'#c8ffd0','#2a4a2a')} // 연속 담기 표시
  if(S.brk&&!S.over)fallBreakDraw();
  fallRiseStars();
- for(let i=0;i<S.nc;i++)drawBucket(i,bucketX(i),BKY);
+ for(let i=0;i<S.nc;i++)drawBucket(i,bucketX(i),BKY);grEye4();
  for(const f of fx){if(f.k==='p'){x.globalAlpha=Math.max(0,1-f.t/.6);x.fillStyle=f.c;if(f.s&&f.c!=='#9a8f86'){starShape(f.x,f.y,12,5.2);x.fill();x.strokeStyle='rgba(120,70,20,.7)';x.lineWidth=1.5;x.stroke()}else{x.beginPath();x.arc(f.x,f.y,8,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2.5;x.stroke()}x.globalAlpha=1}else if(f.k==='txt'){const t=f.t,sc=f.big?1+Math.max(0,.4-t*2):1;x.globalAlpha=Math.min(1,(1-t)*1.6);txt(f.txt,f.x,f.y-t*50,(f.big?46:34)*sc,'#fff','#b05a2a');x.globalAlpha=1}}
  if(banner){const t=banner.t,a=t<.3?t/.3:t>1.6?(2-t)/.4:1;x.globalAlpha=Math.max(0,a);if(!nine('u_popup',66,342,408,212,44))rr(70,380,400,150,30,'rgba(42,29,18,.82)','#ffe36e');txt(banner.txt,W/2,466,58,'#ffe36e','#8a5a2a');txt(banner.sub,W/2,514,24,'#fff6d8','#4a3020');x.globalAlpha=1}}
 function fallRiseStars(){for(const r of S.rs){const t=r.t-r.dl;if(t<0)continue;const u=t/1.4,e=1-Math.pow(1-u,2),yy=r.y-190*e,xx=r.x+Math.sin(t*4+r.ph)*10,al=Math.sin(Math.min(1,u)*Math.PI),sc=.7+.5*Math.min(1,u*3);x.save();x.globalAlpha=al*.85;x.translate(xx,yy);x.rotate(Math.sin(t*5+r.ph)*.3);x.scale(sc,sc);x.fillStyle='#ffe36e';x.strokeStyle='#fff6d8';x.lineWidth=2.4;starShape(0,0,13,5.8);x.stroke();x.fill();x.restore()}} // 연속 리듬: 통 뒤로 작은 별이 올라가며 사라짐
@@ -2679,10 +2679,22 @@ function drawGrowth(){screenBase('윙윙이 성장');
   else ic('lock',468,y+45,32)});
  {const y=914;cardBg(30,y,480,176,34,'rgba(255,246,226,.94)','#6cb4f0');const bd=grBuddy();
   if(bd>=0){const t=grBdTier(bd);x.save();x.fillStyle='#fff';x.strokeStyle=t===2?'#ffb25e':t===1?'#6cb4f0':'#e0b878';x.lineWidth=5;x.beginPath();x.arc(120,y+88,64,0,7);x.fill();x.stroke();dexFit(bd,120,y+92+Math.sin(T*3)*3,104);x.restore();
-   txtL('내 단짝',206,y+52,24,'#6a8fb8','#fff');txtL(DEX[bd][1],206,y+100,fitSz(DEX[bd][1],40,280),'#a8601a','#fff');txtL(grTierLine(bd),206,y+142,26,'#8a5a2a','#fff')}
+   txtL('내 단짝',206,y+44,24,'#6a8fb8','#fff');txtL(DEX[bd][1],206,y+86,fitSz(DEX[bd][1],38,160),'#a8601a','#fff');txtL(grTierLine(bd),206,y+122,24,'#8a5a2a','#fff');txtL(grBdEffect(bd),206,y+156,22,'#2f7a2a','#fff')}
   else{x.fillStyle='rgba(120,90,60,.16)';x.beginPath();x.arc(120,y+88,64,0,7);x.fill();txt('?',120,y+110,64,'rgba(120,90,60,.5)');txt('단짝을 골라요',320,y+80,32,'#a8601a','#fff');txt('도감에서 친구를 눌러요',320,y+120,22,'#8a5a2a','#fff')}
   const r=GR_BUDDY_BTN;btn('u_btng',r[0],r[1],r[2],r[3],bd>=0?'바꾸기':'고르기',24,'#fff','#a8601a')}
  hudMute()}
+// ---- 4단계: 단짝 득 «틀 3개»(도감 번호 % 3) — 단짝(10승)·짝꿍(30승)이 된 친구만 준다. 4게임에 한 줄씩(성장_하이브리드_설계 §3-3) ----
+function grBdFx(){if(!rwOn())return null;const b=grBuddy();if(b<0)return null;const t=grBdTier(b);if(t<1)return null;return {fam:b%3,tier:t,b}}
+function grBdEffect(b){const t=grBdTier(b),f=b%3;if(t<1)return '단짝(10승)이 되면 득이 생겨요';return f===0?'느긋 · 속도 −'+(t===2?6:3)+'%':f===1?'든든 · 판 시작 보따리 '+t+'개':'눈 밝음 · 조준·표시 +'+(t===2?20:10)+'%'}
+function grStart(){if(!S||S.grDone||S.over)return;S.grDone=1;const f=grBdFx();if(!f)return;S.bdFam=f.fam;S.bdTier=f.tier;const m=S.mode;
+ if(f.fam===0){if(m===3){S.hints+=f.tier}else{const k=f.tier===2?.94:.97;S.speed*=k;if(m===2&&S.pace&&typeof S.pace.v==='number')S.pace=Object.assign({},S.pace,{v:S.pace.v*k})}}
+ else if(f.fam===1){const R=rw(),k=m===3?'b':'s';if(R&&R.bag){while(R.bag[k]<f.tier&&rwBagGive(k,null));rwSave()}}
+ else{S.bdEye=f.tier;if(m===3)S.bdPeek=1}
+ try{plAdd('bdfx','m='+m+' f='+f.fam+' t='+f.tier)}catch(e){}}
+(function(){const a=newLevel,b=lvStart;newLevel=function(){const r=a.apply(this,arguments);try{grStart()}catch(e){}return r};lvStart=function(){const r=b.apply(this,arguments);try{grStart()}catch(e){}return r}})();
+function grTick(){if(!S||S.over||!S.bdPeek||S.mode!==3||gameT<.9)return;S.bdPeek=0;if(S.hint)return;S.hints++;tubeHint()} // 눈 밝음 ③: 판 시작에 «첫 수» 힌트를 공짜로 한 번 보여 준다
+function grEye2(){const e=S&&S.bdEye;if(!e||S.mode!==2||S.over)return;let mx=-1,c=-1;for(const b of S.balls)if(b.d>=0&&b.d>mx){mx=b.d;c=b.c}if(c<0)return;const pu=1+.07*Math.sin(T*6);x.save();x.strokeStyle='rgba(255,246,150,'+(e===2?.9:.6)+')';x.lineWidth=e===2?4.5:3;for(const b of S.balls){if(b.c!==c||b.d<0||b.d<mx-320)continue;const p=at(b.d);x.beginPath();x.arc(p[0],p[1],34*pu,0,7);x.stroke()}x.restore()} // 눈 밝음 ②: 성에 가장 가까운 색을 반짝 테두리로(그 색 대포를 먼저 내보내라는 표시)
+function grEye4(){const e=S&&S.bdEye;if(!e||S.mode!==4||S.over)return;let d0=null;for(const d of S.drops)if(!d.go&&(!d0||d.y>d0.y))d0=d;if(!d0||d0.y<120)return;const bx=bucketX(d0.c),pu=1+.08*Math.sin(T*7);x.save();x.strokeStyle='rgba(255,246,150,'+(e===2?.95:.65)+')';x.lineWidth=e===2?5:3.5;x.beginPath();x.arc(bx,BKY-10,Math.min(60,W/S.nc/2)*pu,0,7);x.stroke();x.restore()} // 눈 밝음 ④: 가장 아래 떨어지는 친구와 같은 색 통에 반짝 테두리
 // ==== file: src/playlog.js ====
 // ==== playlog.js — 플레이 기록(WW-LOG v1): 기기 안에만 쌓고, 테스터가 «복사» 해서 보낸다. 서버·외부 호출 없음 ====
 // 소유: 공용. core.js 와의 접점은 4곳뿐 — pointer() 맨 앞 `if(plOpen){plPointer..}`, cfgPointer 의 기록 아이콘, drawCfg 끝 plCfgIcon(), tick() 맨 앞 plTick(dt), metaDraw 의 plDraw().
