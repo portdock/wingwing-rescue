@@ -982,7 +982,7 @@ function flowCleared(n){return (starsOf(1)[n]||0)>0}
 function flowNeed(g){return g===5?Math.min(14,NLV[1]):g===2?5:g===3?8:11} // 열림 조건: ②=①장5 · ③=①장8 · ④=①장11 · 디펜스=①장14(①이 12장이라 12)
 function gOpen(g){if(!flowOn())return true;if(g>=2&&g<=4)return true;const f=FLg();return !!f.all||flowCleared(flowNeed(g))||(g>=2&&g<=4&&starsGame(g)>0)}
 function fb(k){if(!flowOn())return true;const f=FLg();if(f.all)return true;
- switch(k){case 'rec':return starTotal()>0;case 'dex':return dexSet.length>0;case 'dc':return flowCleared(5);case 'ava':return starTotal()>=3}return true}
+ switch(k){case 'rec':return starTotal()>0;case 'dex':return dexSet.length>0;case 'dc':return flowCleared(5);case 'ava':return true}return true} // 12/24 윙윙이 아바타(성장)는 처음부터 보임
 function fbKey(k){return k==='g2'?gOpen(2):k==='g3'?gOpen(3):k==='g4'?gOpen(4):k==='g5'?gOpen(5):fb(k)}
 function gmPos(){if(!flowOn())return {rec:GM_REC,dc:GM_DC,dex:GM_DEX};const sl=[GM_DEX,GM_DC,GM_REC],o={};let i=0;for(const k of ['dex','dc','rec'])if(fb(k))o[k]=sl[i++];return o}
 function flowPopS(k){const t=flowPop[k];if(t===undefined)return 1;const u=T-t;if(u>.9){delete flowPop[k];return 1}return 1+.28*Math.sin(u/.9*Math.PI)}
@@ -2634,7 +2634,7 @@ function grGain(lv,tier,bd){lv=lv||grLv();tier=tier|0;return {bagMax:5+(lv>=2?1:
  fam:bd>=0?bd%3:-1,tier:tier}}
 function rwStartPerkDue(n){try{return n===1&&rwOn()&&RUN&&RUN.next!==-1&&!perkTotal()&&RUN.pend==null&&grGain(grLv(),0,-1).startPerk>0}catch(e){return false}} // 윙윙이 Lv8+: 새 런(장 1)을 시작할 때 퍼크 3택1 을 한 번 먼저 준다. 이미 퍼크가 있거나(이어 가는 런) 오늘의 도전(next<0)이면 안 줌
 // ---- 화면(2c): 허브 아바타 아래 «Lv» 알약(진행 막대 겸용) · 레벨이 오른 판의 카드 ----
-const GR_UNLOCK={2:['s','보따리 +1칸'],4:['c','응원 1번'],6:['h','힌트 +1'],8:['p','시작 퍼크'],10:['s','보따리 +1칸']}; // 레벨 → 새로 생기는 득(아이콘 종류, 이름)
+const GR_UNLOCK={2:['s','방패·전구 칸 +1'],4:['c','하트 한 번 지켜줘요'],6:['h','힌트 +1'],8:['p','시작 때 능력 고르기'],10:['s','방패·전구 칸 +1']}; // 레벨 → 새로 생기는 득(아이콘 종류, 이름)
 function grNextUnlock(lv){for(let l=lv+1;l<=10;l++)if(GR_UNLOCK[l])return l;return 0}
 function grMedal(cx,cy,r,lv){x.save();shDisc(cx,cy,r,'rgba(90,58,30,.94)','rgba(0,0,0,.35)',8,3);x.strokeStyle='#e0b878';x.lineWidth=Math.max(3,r*.07);x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();x.strokeStyle='rgba(255,246,216,.35)';x.lineWidth=2;x.beginPath();x.arc(cx,cy,r*.84,0,7);x.stroke();txt('Lv',cx,cy-r*.2,Math.max(20,Math.round(r*.4)),'#fff6d8','#4a2a10');txt(String(lv),cx,cy+r*.62,Math.round(r*.95),'#ffe36e','#4a2a10');x.restore()} // 게임 단추(허브 동그라미)와 같은 갈색 원판·크림 테
 function grChip(cx,cy,w,h,label,on){x.save();if(!on)x.globalAlpha*=.6;if(!ic2('u_chip',cx-w/2,cy-h/2,w,h))rr(cx-w/2,cy-h/2,w,h,h/2,'#a8743c','#fff6d8');txt(label,cx,cy+h*.2,20,'#fff6d8','#4a2a10');x.restore()} // 나무 알약(추천·장 N 과 같은 그림)
@@ -2686,14 +2686,14 @@ function drawGrowth(){screenBase('윙윙이 성장');
   cardBg(30,y,480,90,28,isNx?'rgba(255,242,200,.97)':'rgba(255,246,226,.9)',isNx?'#ffb25e':'#e0b878');
   x.save();if(!on&&!isNx)x.globalAlpha=.55;
   grChip(87,y+45,84,44,'Lv'+lv,true);
-  grUnlockIcon(u[0],172,y+45,42);txtL(u[1],218,y+58,30,'#5a3a1a','#fff');x.restore();
+  grUnlockIcon(u[0],172,y+45,42);txtL(u[1],218,y+58,fitSz(u[1],30,196),'#5a3a1a','#fff');x.restore();
   if(on){if(!ic('u_circle_ok',468,y+45,60)){x.fillStyle='#5fc46a';x.beginPath();x.arc(468,y+45,24,0,7);x.fill()}x.strokeStyle='#fff';x.lineWidth=7;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(457,y+46);x.lineTo(465,y+55);x.lineTo(480,y+36);x.stroke()}
   else if(isNx){const p=.5+.5*Math.sin(T*4);x.save();x.translate(462,y+45);x.rotate(-.12);x.scale(1+.04*p,1+.04*p);rr(-34,-16,68,32,16,'#ff4f6e','#fff');txt('다음',0,7,20,'#fff');x.restore()}
   else ic('lock',468,y+45,32)});
  {const y=914;cardBg(30,y,480,176,34,'rgba(255,246,226,.94)','#6cb4f0');const bd=grBuddy();
   if(bd>=0){const t=grBdTier(bd);x.save();x.fillStyle='#fff';x.strokeStyle=t===2?'#ffb25e':t===1?'#6cb4f0':'#e0b878';x.lineWidth=5;x.beginPath();x.arc(120,y+88,64,0,7);x.fill();x.stroke();dexFit(bd,120,y+92+Math.sin(T*3)*3,104);x.restore();
    txtL('내 단짝',206,y+44,24,'#6a8fb8','#fff');txtL(DEX[bd][1],206,y+86,fitSz(DEX[bd][1],38,160),'#a8601a','#fff');txtL(grTierLine(bd),206,y+122,24,'#8a5a2a','#fff');txtL(grBdEffect(bd),206,y+156,22,'#2f7a2a','#fff')}
-  else{x.fillStyle='rgba(120,90,60,.16)';x.beginPath();x.arc(120,y+88,64,0,7);x.fill();txt('?',120,y+110,64,'rgba(120,90,60,.5)');txt('단짝을 골라요',320,y+80,32,'#a8601a','#fff');txt('도감에서 친구를 눌러요',320,y+120,22,'#8a5a2a','#fff')}
+  else{x.fillStyle='rgba(120,90,60,.16)';x.beginPath();x.arc(120,y+88,64,0,7);x.fill();txt('?',120,y+110,64,'rgba(120,90,60,.5)');txt('단짝을 골라요',300,y+90,fitSz('단짝을 골라요',30,230),'#a8601a','#fff');txt('도감에서 친구를 눌러요',300,y+128,21,'#8a5a2a','#fff')}
   const r=GR_BUDDY_BTN;btn('u_btng',r[0],r[1],r[2],r[3],bd>=0?'바꾸기':'고르기',24,'#fff','#a8601a')}
  hudMute()}
 function grCardBuddy(tl,A,y){const g=S.gr,b=g.bd;cardBg(70,y,400,132,28,'rgba(255,246,226,.94)',g.t1===2?'#ffb25e':'#6cb4f0');
