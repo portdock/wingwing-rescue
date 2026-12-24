@@ -670,7 +670,7 @@ const CFG_SND=[61,446,94,94],CFG_BGM=[169,446,94,94],CFG_VIB=[277,446,94,94],CFG
 function cfgOpenNow(){cfgOpen=true;exitAsk=null;infoOpen=false;rsAsk=0;press=null;joy=null;fireP=null;swapP=null;try{tapP=null}catch(e){}}
 function cfgClose(){cfgOpen=false;infoOpen=false;rsAsk=0;press=null;tapLock=performance.now()+300}
 function cfgPointer(px,py){if(infoOpen){infoPointer(px,py);return}if(rsShown()&&rsPointer(px,py))return;if(rsAsk)rsAsk=0;
- if(rsHitM(PL_ICON,px,py)){plOpenNow();return} // 기록(playlog.js)
+ // 12/24: 설정의 «기록 보내기» 아이콘 제거(실제 유저는 복사해서 보내지 않는다) — 기록은 안에서만 쌓아 stats.js 가 세어 자동 전송한다
  if(rsHitM(CFG_CB,px,py)){setCb(!cbOn);return}
  if(STATS_URL&&rsHitM(CFG_ST,px,py)){stSet(lsGet('cs_stats')==='0');return}
  if(rsHitM(CFG_INFO,px,py)){infoOpen=true;press=null;return}
@@ -690,7 +690,7 @@ function drawCfg(){x.fillStyle='rgba(30,18,10,.62)';x.fillRect(0,0,W,HT);if(info
  const sup=vibSupported(),q2=prOn(CFG_VIB);[cx,cy]=cfgCirc(CFG_VIB,sup&&vibOn);phoneIcon(cx,cy,1.9,sup&&vibOn);txt('진동',cx,CFG_VIB[1]+CFG_VIB[3]+32,22,'#fff','#8a5a2a');if(q2)x.restore();
  if(rsShown()){drawRs();if(!rsAsk)txt('처음부터',427,CFG_SND[1]+CFG_SND[3]+32,22,'#fff','#8a5a2a')}
  if(!sup){phoneIcon(150,640,.9,false);txt('이 기기는 진동이 없어요',296,648,20,'#8a4a1a')}
- if(STATS_URL)drawStIcon();btn('u_btng',CFG_OK[0],CFG_OK[1],CFG_OK[2],CFG_OK[3],state==='play'?'계속':'닫기',34,'#fff','#a8601a');drawCfgChips();plCfgIcon()}
+ if(STATS_URL)drawStIcon();btn('u_btng',CFG_OK[0],CFG_OK[1],CFG_OK[2],CFG_OK[3],state==='play'?'계속':'닫기',34,'#fff','#a8601a');drawCfgChips()}
 
 // ---- 친구 도감 화면 ----
 let dexSel=0,dexFrom='games',dexSelT=-9;const SILC={};
@@ -2898,7 +2898,7 @@ function stSend(){if(!ST||!stOn()||!Object.keys(ST.c).length)return;const body=J
  try{if(!(navigator.sendBeacon&&navigator.sendBeacon(STATS_URL,new Blob([body],{type:'text/plain'}))))fetch(STATS_URL,{method:'POST',body:body,keepalive:true,mode:'no-cors'})}catch(e){}}
 function stInit(){if(ST||!stOn())return;ST={c:{},s:{},first:0,ret:stRetDays(),lastScr:'-'};stInc('ses');if(ST.ret===0)stInc('ses_new');
  const o=plAdd;plAdd=function(k,v,n){o.apply(this,arguments);try{if(k==='scr')ST.lastScr=String(v);if(stOn())stFeed(k,String(v))}catch(e){}};
- document.addEventListener('visibilitychange',()=>{try{if(document.hidden)stSend()}catch(e){}});addEventListener('pagehide',()=>{try{stSend()}catch(e){}})}
+ document.addEventListener('visibilitychange',()=>{try{if(document.hidden)stSend()}catch(e){}});addEventListener('pagehide',()=>{try{stSend()}catch(e){}});setInterval(()=>{try{stSend()}catch(e){}},45000)} // 12/24: 폰에서는 pagehide 가 안 불리고 앱이 그냥 죽는 일이 많다 → 45초마다도 보낸다(보낸 만큼 비우므로 두 번 세지 않음)
 function stSet(on){try{lsSet('cs_stats',on?'1':'0')}catch(e){}if(!on&&ST){ST.c={};ST.s={}}else if(on)stInit()} // 끄면 모아 둔 것도 버린다
 function drawStIcon(){const on=stOn(),q=prOn(CFG_ST);const [cx,cy]=cfgCirc(CFG_ST,on);x.save();x.lineCap='round';x.strokeStyle=on?'#fff6d8':'rgba(255,246,216,.6)';x.lineWidth=7;for(let i=0;i<3;i++){const h=[10,20,30][i];x.beginPath();x.moveTo(cx-17+i*17,cy+15);x.lineTo(cx-17+i*17,cy+15-h);x.stroke()}
  if(!on){x.strokeStyle='#ff8a9b';x.lineWidth=4;x.beginPath();x.moveTo(cx-22,cy-18);x.lineTo(cx+22,cy+18);x.stroke()}x.restore();if(q)x.restore();txt('통계',CFG_ST[0]+CFG_ST[2]/2,CFG_ST[1]-10,22,'#fff','#8a5a2a')} // 막대 3개 = 통계 보내기(꺼지면 빗금). 주소가 있을 때만 그려진다
