@@ -2686,7 +2686,9 @@ function drawGrowth(){screenBase('윙윙이 성장');
 // ---- 4단계: 단짝 득 «틀 3개»(도감 번호 % 3) — 단짝(10승)·짝꿍(30승)이 된 친구만 준다. 4게임에 한 줄씩(성장_하이브리드_설계 §3-3) ----
 function grBdFx(){if(!rwOn())return null;const b=grBuddy();if(b<0)return null;const t=grBdTier(b);if(t<1)return null;return {fam:b%3,tier:t,b}}
 function grBdEffect(b){const t=grBdTier(b),f=b%3;if(t<1)return '단짝(10승)이 되면 득이 생겨요';return f===0?'느긋 · 속도 −'+(t===2?6:3)+'%':f===1?'든든 · 판 시작 보따리 '+t+'개':'눈 밝음 · 조준·표시 +'+(t===2?20:10)+'%'}
-function grStart(){if(!S||S.grDone||S.over)return;S.grDone=1;const f=grBdFx();if(!f)return;S.bdFam=f.fam;S.bdTier=f.tier;const m=S.mode;
+function grComp(){if(!rwOn())return 0;const lv=grLv(),f=grBdFx(),G=(lv-1)/9*.6+(f?f.tier/2:0)*.4;return G*(f&&f.fam===1?1.5:1)*((S&&S.lv>=25)?GR_COMP_END:(S&&S.lv>=15)?GR_COMP_LATE:GR_COMP)} // 5단계: 성장한 만큼 속도를 올려 «쉬워지기만» 하지 않게(신규 G=0 → 지금 곡선 그대로)
+const GR_COMP=.10,GR_COMP_LATE=.15,GR_COMP_END=.25;
+function grStart(){if(!S||S.grDone||S.over)return;S.grDone=1;const m=S.mode;if(m!==3){const c=grComp();if(c>0){S.speed*=1+c;if(m===2&&S.pace&&typeof S.pace.v==='number')S.pace=Object.assign({},S.pace,{v:S.pace.v*(1+c)});S.grComp=c}}const f=grBdFx();if(!f)return;S.bdFam=f.fam;S.bdTier=f.tier;
  if(f.fam===0){if(m===3){S.hints+=f.tier}else{const k=f.tier===2?.94:.97;S.speed*=k;if(m===2&&S.pace&&typeof S.pace.v==='number')S.pace=Object.assign({},S.pace,{v:S.pace.v*k})}}
  else if(f.fam===1){const R=rw(),k=m===3?'b':'s';if(R&&R.bag){while(R.bag[k]<f.tier&&rwBagGive(k,null));rwSave()}}
  else{S.bdEye=f.tier;if(m===3)S.bdPeek=1}
