@@ -806,7 +806,7 @@ function drawBlaze(){const bz=attBlaze;if(bz.t<0){bz.t=T;play('milestone',.45,.8
  x.save();x.translate(cx,cy+6);const fl=sc*(1+.07*Math.sin(u*22));x.scale(fl,fl*(1.05+.06*Math.sin(u*17)));ic('ui_streak',0,-14,38);x.restore();{const un=AVA.find(a=>a.u[0]==='streak'&&a.u[1]===bz.s);if(un&&u>.9&&u<2.6){const p=Math.min(1,(u-.9)/.9),e=p*p*(3-2*p),px=112+(GM_AVA[0]-112)*e,py=70+(GM_AVA[1]-70)*e-Math.sin(p*Math.PI)*26,sc=.7+.5*Math.sin(Math.min(1,p*1.2)*Math.PI*.5);x.globalAlpha=Math.min(1,(u-.9)*5)*Math.max(0,Math.min(1,(2.6-u)*3));if(!ic(un.im,px,py,44*sc)){}if(p>=1)avaTwinkle(GM_AVA[0],GM_AVA[1],GM_AVA[2]);x.globalAlpha=1}} // 연속 출석 3·7일 불꽃에서 해금된 착용품이 여우한테 날아가 반짝(표시만, 해금 규칙은 AVA 표 그대로)
  const pop=u>.5&&u<.9?1+.5*Math.sin((u-.5)/.4*Math.PI):1;x.save();x.translate(134,45);x.scale(pop,pop);const ns=num>99?'99+':String(num);txtL(ns,-2,0,ns.length<=2?28:22,'#ffe36e','#4a3020');x.restore();if(u>.5&&u<1.6){x.globalAlpha=Math.max(0,1-(u-.5)/1.1);txt('+1',150,86-(u-.5)*16,24,'#ff8a2a','#fff');x.globalAlpha=1}}
 function gmHit(){const P=gmPos(),ks=['rec','dc','dex'].filter(k=>P[k]).sort((a,b)=>P[a][0]-P[b][0]),o={};ks.forEach((k,i)=>{const c=P[k],l=i?Math.min(40,(c[0]-P[ks[i-1]][0])/2):40,r=i<ks.length-1?Math.min(40,(P[ks[i+1]][0]-c[0])/2):Math.min(40,W-c[0]),t=c[0]+r>HIT_TOP.gear[0]?80:c[1]-40;o[k]=[c[0]-l,t,l+r,c[1]+40-t]});return o} // 허브 기록·오늘·도감: 중심 y 120 → 위아래 ±40 = 80~160(소리·톱니 판정 0~80 과 안 겹침), 가로는 이웃 중심 사이 중간선까지 최대 ±40 — 세 개가 모두 열리면 중심 간격 80 이라 모두 80x80
-function gamesMetaPointer(px,py){if(!REC)return false;const nr=(c)=>Math.hypot(px-c[0],py-c[1])<=c[2]+8;
+function gamesMetaPointer(px,py){if(!REC)return false;if(typeof rwHubTap==='function'&&rwHubTap(px,py))return true;const nr=(c)=>Math.hypot(px-c[0],py-c[1])<=c[2]+8;
  const P=gmPos(),G=gmHit();if(fb('ava')&&nr(GM_AVA)){openAva();return true}if(G.rec&&rsHit(G.rec,px,py)){state='rec';press=null;return true}if(G.dc&&rsHit(G.dc,px,py)){dcEnsure();state='dc';press=null;return true}if((G.dex&&rsHit(G.dex,px,py))||(fb('dex')&&rsHit(GM_BAR,px,py))){openDex(-1);return true}return false}
 function metaPointer(px,py){if(state!=='dex'&&state!=='rec'&&state!=='ava'&&state!=='dc')return false;
  if(hitBack(px,py,0)){if(state==='dex'){play('kill_2',.16,1.7)}if(state==='dex'&&dexFrom==='select'){state='select';selSeen=false}else goGames();return true}
@@ -1020,7 +1020,7 @@ function hubPointer(px,py){const rv=flowRev;if(rv&&rv.end===null){if(T-rv.t>.5)r
  if(Math.hypot(px-HUB_SEL[0],py-HUB_SEL[1])<=HUB_SEL[2]+16){pickGame(1);return}
  if(hubIn(HUB_HERO,px,py)){hubHold={m:1,t:performance.now(),x:px,y:py,done:0};return}
  for(let i=0;i<3;i++)if(hubIn(hubTile(i),px,py)){const m=i+2;if(gOpen(m))hubHold={m,t:performance.now(),x:px,y:py,done:0};else{play('hit_1',.2,.6);flowShake[m]=performance.now()}return}
- if(mdOK&&hubIn([MDC[0],HUB_MD_Y,MDC[2],MDC[3]],px,py)){if(gOpen(5))openMD();else{play('hit_1',.2,.6);flowShake[5]=performance.now()}}}
+ if(mdOK&&hubIn([MDC[0],HUB_MD_Y,MDC[2],MDC[3]],px,py)){if(gOpen(5))openMD();else{play('hit_1',.2,.6);flowShake[5]=performance.now();try{const nd=flowNeed(5),left=Math.max(0,nd-maxStage(1));rwTip={t:T,s:left>0?'① 장 '+nd+' 에서 열려요 · '+left+'장 남음':'① 장 '+nd+' 을 깨면 열려요'}}catch(e){}}}}
 function hubShakeX(m){const t=performance.now()-(flowShake[m]||-9e9);return t<380?Math.sin(t/380*Math.PI*6)*6*(1-t/380):0}
 function hubLockRow(cx,y,n){if(!ic2('u_chip',cx-48,y,96,40))rr(cx-48,y,96,40,20,'#a8743c','#fff6d8');txt('장 '+n,cx,y+28,22,'#fff6d8','#4a2a10')}
 function drawHubHero(){const R=HUB_HERO,cx=R[0]+R[2]/2,pr=pressIn(R[0],R[1],R[2],R[3]),sk=pr?.97:1+.012*Math.sin(T*2.4),n=selNext(1),NN=NLV[1],bob=Math.sin(T*3)*3;
@@ -2594,7 +2594,13 @@ function rwResStrip(a,te){const o=S&&S.win&&S.rw;if(!o)return;const n=S.stars||S
  if(e>0&&e<1){x.globalAlpha=a0*(1-e);if(cnt>o.al0)rwStarC(118+80*f,y,9+e*8,'#fff6a0');if(o.cf1!==o.cf0&&nx)rwStarC(340+76*Math.min(1,cf),y,9+e*8,'#fff6a0');x.globalAlpha=a0}}
 // ---- 허브·옷장·도감 ----
 function rwHubMode(){if(lastGame&&rwChestNext(lastGame,maxStage(lastGame)))return lastGame;let b=0,bl=1e9;for(let m=1;m<=4;m++){const q=rwChestNext(m,maxStage(m));if(q&&q.left<bl){bl=q.left;b=m}}return b}
-function rwHubDraw(){if(!rwOn()||!REC||!rw())return;rwWornFix();
+let rwTip=null; // 12/24: 허브 아래 책·상자 막대를 누르면 짧은 안내(1.8초). 책은 도감으로 간다.
+function rwHubTap(px,py){if(!rwOn()||!REC||!rw()||py<1100||py>1172)return false;
+ if(px>=22&&px<=168){play('kill_2',.16,1.7);openDex(-1);return true}
+ if(px>=372&&px<=528){const m=rwHubMode(),q=m?rwChestNext(m,maxStage(m)):null;play('hit_1',.2,1.1);rwTip={t:T,s:q?(q.left>0?'다음 상자까지 '+q.left+'장':'다음 상자 — 장 '+q.s+' 을 깨요'):'상자를 다 열었어요'};return true}
+ return false}
+function rwTipDraw(){if(!rwTip)return;const e=T-rwTip.t;if(e>1.8){rwTip=null;return}const a0=x.globalAlpha;x.globalAlpha=a0*Math.min(1,(1.8-e)/.4,e/.12+.01);rr(80,1058,380,44,22,'rgba(42,29,18,.85)','#fff6d8');txt(rwTip.s,270,1088,22,'#fff6d8');x.globalAlpha=a0}
+function rwHubDraw(){if(!rwOn()||!REC||!rw())return;rwWornFix();rwTipDraw();
  {const y=1136,N=DEX.length,cnt=dexCount(),full=cnt>=N;ic('ui_book',34,y,28);rwBar(52,y,70,12,cnt/N,full?'#7ad67a':'#ffd23e');txtL(cnt+'/'+N,128,y+7,20,'#fff6d8','#4a3020');
   const m=rwHubMode(),q=m?rwChestNext(m,maxStage(m)):null;rwChest(384,y+8,26,0,false);if(q){rwTile(402,y,q.s);rwBar(440,y,80,12,q.frac,'#ff9a3e')}else ic('ui_medal',440,y,26)} // 가운데(175~365)는 에너지 알약 자리
 }
