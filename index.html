@@ -10,12 +10,21 @@
 <div id="rot" role="img" aria-label="rotate phone to portrait"><svg viewBox="0 0 120 120" fill="none" stroke="#ffe36e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><g class="ph"><rect x="38" y="16" width="44" height="88" rx="9"/><circle cx="60" cy="92" r="3" fill="#ffe36e" stroke="none"/></g><path d="M98 30a44 44 0 0 1 8 22M106 52l-1-13m1 13l-12-4" stroke-width="4"/></svg></div>
 <script>
 // 자동 생성 파일 — art\src\*.js 를 고치고 python -X utf8 art\src\build.py 로 다시 만든다. 오류 줄은 아래 `// ==== file: ... ====` 경계로 원본 파일을 찾는다.
+// ==== file: src/theme_art.js ====
+// 자동 생성(tools\theme_art.py) — img\ 안의 dog_*·cat_* 파일 목록. 그림이 도착하면 다시 만든다.
+const TH_HAVE=[[], [], []];
 // ==== file: src/core.js ====
 // ==== core.js — 공통 코어: 자원·소리·저장·상태·입력 변환·화면 전환·HUD·게임 고르기·장 선택·결과·모드 등록 표 ====
 // 소유: 공용(고칠 때 다른 모드에 영향 — README 참고)
 
 const MODES={};function registerMode(d){MODES[d.id]=d;if(d.levels>0&&d.id>=1&&d.id<=4)NLV[d.id]=Math.min(99,d.levels|0)} // 모드 등록 표: {id, start(n,keep), pointer(px,py,e), tick?(dt), draw?(), levels?(장 수 — 없으면 NLV 기본값)} — 각 모드 파일이 끝에서 호출. ①②는 공용 사슬 흐름이라 tick·draw 가 없다
 const A='img/',SN='snd/';
+// ---- 3테마(12/25): 0 벌 · 1 개 · 2 고양이. 테마마다 진행·별·도감·성장이 따로 저장되고(TK), 그림은 img\dog_*·cat_* 가 있으면 그것을 쓰고 없으면 벌 그림(theme_art.js 목록)
+const TH_PRE=['','dog_','cat_'],TH_NAME=['벌','강아지','고양이'],TH_PER=new Set(['cs_stars','cs_stars2','cs_stars3','cs_stars4','cs_best','cs_m1best','cs_m2best','cs_m3best','cs_m4best','cs_dex','cs_rec','cs_run','cs_rw','cs_game','cs_gr']);
+const TH_FILE={m0:'ball_0',m1:'ball_1',m2:'ball_2',m3:'ball_3',m4:'ball_4',bee:'hero',bee_2:'hero_2',bee_3:'hero_3',bee_happy:'hero_happy',bee_3_happy:'hero_3_happy',bee_sad:'hero_sad',pet_bee:'pet',proj_bee:'proj',fox:'shooter'}; // 게임 안 그림 이름 → 요청서(10차) 파일명 뒤쪽
+let THEME=0;try{const q=/[?&]theme=([012])/.exec(location.search);THEME=q?+q[1]:(+localStorage.getItem('cs_theme')||0);if(!(THEME>=0&&THEME<=2))THEME=0}catch(e){}
+function TK(k){return THEME&&TH_PER.has(k)?k+'_t'+THEME:k}
+function thArt(n){if(!THEME||typeof TH_HAVE==='undefined')return null;const f=TH_PRE[THEME]+(TH_FILE[n]||n.replace(/\.(png|jpg)$/,'')),h=TH_HAVE[THEME]||[];for(const e of ['.png','.jpg'])if(h.includes(f+e))return f+e;return null}
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(a,b,w,h,r){let q=Array.isArray(r)?r[0]:(r||0);q=Math.max(0,Math.min(q,Math.abs(w)/2,Math.abs(h)/2));this.moveTo(a+q,b);this.arcTo(a+w,b,a+w,b+h,q);this.arcTo(a+w,b+h,a,b+h,q);this.arcTo(a,b+h,a,b,q);this.arcTo(a,b,a+w,b,q);this.closePath()}; // 옛 브라우저(Chrome 98↓·Safari 15↓)에 roundRect 가 없으면 화면이 멈추던 문제(12/22)
 let x=document.getElementById('c').getContext('2d');const cv=document.getElementById('c'),W=540,H=960,BAND=200,HT=H+BAND; // H=놀이판 높이(길·여우·구멍·HUD 좌표 그대로), BAND=컨트롤 전용 띠(2026-12-19: 컨트롤을 놀이판 밖으로) → 캔버스 논리 높이 HT=1160
 let lowMode=!window.__manual&&/Android|iPhone|Mobi/i.test(navigator.userAgent||"")&&((navigator.hardwareConcurrency||8)<=6||(navigator.deviceMemory||8)<=4),lowF=false,lowRing=[],lowSum=0,lowGood=0,lowOffAt=-1e9,lowNeed=180,lowT0=0; // 저사양 자동 모드: 최근 60프레임 평균이 28ms 를 넘으면 켜서(그림자·장식 입자·빛 번짐 생략, 입자 절반) 평균 20ms 아래가 3초 이어지면 끈다(금방 다시 켜졌으면 10초). 시험(__manual)에서는 lowF 만 따른다. 판정·타이밍은 dt 기반이라 영향 없음
@@ -27,7 +36,7 @@ function lowStep(ms){if(!(ms>0)||ms>1500)return;ms=Math.min(ms,120);lowRing.push
  else if(avg<20){if(++lowGood>=lowNeed){lowMode=false;lowOffAt=performance.now();lowRing.length=0;lowSum=0;lowGood=0}}else lowGood=0}
 // ---------- 자원 ----------
 const IM={},names=['m0','m1','m2','m3','m4','fox','bee_happy','bee_sad','pet_bee','boss14','bg_1.jpg','bg_2.jpg','bg_3.jpg','bg_4.jpg','bg_5.jpg','bgc_13.jpg','bgc_15.jpg','bgc_16.jpg','bgc_17.jpg','bgc_18.jpg','bgc_19.jpg','bgc_20.jpg','road_1.jpg','road_2.jpg','road_3.jpg','road_4.jpg','road_5.jpg','portal_1','portal_2','portal_3','portal_4','portal_5','portal_13','portal_15','portal_16','heart','cstar','slow','speed','bomb','target','son','soff','md_owl','md_mushroom','md_penguin','lock','crit','coin','u_popup','u_btng','u_btny','u_btnr','u_cc','u_barf','u_barg','u_rdark','hit_explode','fx_merge','fx_coin','sp_star','sp_bomb','sp_ice','hit_freeze','pk_fan','pk_auto','pk_pierce','pk_aim','u_ch','u_cl','u_cm','u_cr','u_panel','u_chip','bee','bee_2','bee_3','tile','proj_bee','ui_book','ui_shield_heart','ui_bulb_plus','ui_streak','ui_attend','ui_today','ui_medal','ui_journey','ava_h_sprout','ava_h_crown','ava_h_tophat','ava_h_pirate','ava_n_gem','ava_n_heart','ava_t_balloon','ava_t_star','ava_t_clover','rh_note_0','rh_note_1','rh_note_2','rh_note_3','rh_note_4','rh_good','rh_perfect','rh_beat_dot','rh_glow'];let loaded=0;const LOAD_MAX=performance.now()+8000; // 8초가 지나도 안 온 그림이 있으면 «불러오는 중» 에서 멈추지 않고 그림 없이(imgOk 단색 대체) 시작 // m0~m4: 색마다 다른 몬스터 얼굴(본 게임 그림)
-names.forEach(n=>{const i=new Image();i.onload=()=>loaded++;i.onerror=()=>loaded++;i.src=A+(n.includes('.')?n:n+'.png');IM[n]=i});
+names.forEach(n=>{const i=new Image(),f=n.includes('.')?n:n+'.png',t=thArt(n);i.onload=()=>loaded++;i.onerror=()=>{if(i.__th){i.__th=0;i.src=A+f}else loaded++};if(t){i.__th=1;i.src=A+t}else i.src=A+f;IM[n]=i});
 // UI_v3(12/22): 틀·아이콘 31장은 첫 로딩 목록(names) 밖에서, 첫 로딩이 끝난 뒤 늦게 받는다(첫 로딩 8초 상한·«불러오는 중» 무관). 오기 전·실패 때는 옛 그림(rr·벡터) 그대로.
 // U3 = 9분할 틀 → 원본 모서리 px(256px 그림 기준, tools\ui_pack.py 실측). U3I = 아이콘·막대. 도착하면 굽기(허브 hubBake 키 u3n·여우 옆 교체 아이콘 swFox)를 다시 한다.
 const U3={u_back_pill:61,u_card_inner:36,u_chip_stage:64,u_chip_tall:39,u_ctrl_wood_band:28,u_dex_got:45,u_dex_miss:44,u_dex_sel:45,u_hud_top_band:27,u_row_frame:36,u_tut_bubble:43,u_wardrobe_lock:44,u_wardrobe_new:45,u_wardrobe_norm:49},
@@ -41,8 +50,8 @@ function cardBg(px,py,w,h,r,fill,line){if(!u3('u_row_frame',px,py,w,h,Math.min(2
 function u3Circ(r,k){const cx=r[0]+r[2]/2,cy=r[1]+r[3]/2;return ic(k,cx,cy,r[2]*1.2)?[cx,cy]:null} // 동그라미 버튼 바탕(UI_v3 ok/no 구슬)
 function redDot(cx,cy,r){if(ic('u_dot_red',cx,cy,r*2.5))return;x.fillStyle='#ff6a86';x.beginPath();x.arc(cx,cy,r,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke()} // 새 소식 빨간 점(UI_v3 구슬, 없으면 옛 점)
 const LSM={}; // 12/20: 링크(샌드박스 iframe)에서는 localStorage 가 막혀 진행이 안 쌓였다 → 막히면 이번 접속 동안만이라도 메모리에 저장
-function lsGet(k){if(Object.prototype.hasOwnProperty.call(LSM,k))return LSM[k];try{return localStorage.getItem(k)}catch(e){return null}} // LS-1(12/22): 저장 실패로 메모리(LSM)에 둔 값이 있으면 그게 최신 — 저장소가 옛 값을 주는 환경(용량 초과)에서도 옛 값이 앞서지 않게
-function lsSet(k,v){try{localStorage.setItem(k,v);delete LSM[k]}catch(e){LSM[k]=String(v)}}
+function lsGet(k){k=TK(k);if(Object.prototype.hasOwnProperty.call(LSM,k))return LSM[k];try{return localStorage.getItem(k)}catch(e){return null}} // LS-1(12/22): 저장 실패로 메모리(LSM)에 둔 값이 있으면 그게 최신 — 저장소가 옛 값을 주는 환경(용량 초과)에서도 옛 값이 앞서지 않게
+function lsSet(k,v){k=TK(k);try{localStorage.setItem(k,v);delete LSM[k]}catch(e){LSM[k]=String(v)}}
 let LSB=null,svOpen=false;const SV_URL='https://portdock.github.io/wingwing-rescue/',SV_IC=[340,35,22];
 function lsBlocked(){if(LSB===null){try{localStorage.setItem('cs_p','1');localStorage.removeItem('cs_p');LSB=false}catch(e){LSB=true}}return LSB} // 12/21: 저장이 실제로 막힌 환경(링크 iframe) 감지 — 처음 한 번만 쓰기를 시험해 굳힌다. 허브에 «저장 안 됨» 아이콘(svDraw)
 // 디테일패스22(S1~S5·S7, 2026-12-22): 믹스 표 MIX · 곡 선택(제목·허브·m1~m4·보스·위기) · 라운드로빈 변형 SFX_VAR · 연쇄 피치 chainRate · Web Audio 루프 스위치 BGM_WA. 전부 소리만 — 게임 난수·판정 불변
@@ -489,7 +498,7 @@ function selChrome(bot){const mx=selMax(),vh=bot-SEL_TOP;
   if(typeof dexDraw==='function')dexDraw(48,1097,444)}} // 아래 띠를 탭하면 도감 화면
 function drawTitle(){x.fillStyle='rgba(255,246,220,.2)';x.fillRect(0,0,W,H);
  x.save();x.shadowColor='rgba(60,35,20,.4)';x.shadowBlur=12;if(!nine('u_popup',36,112,468,292,46))rr(40,150,460,210,40,'rgba(255,246,226,.92)','#e0b878');x.restore();
- txt('윙윙이를',W/2,248,56,'#ffe36e','#5a3a1a');txt('구해줘!',W/2,326,64,'#ffb25e','#5a3a1a'); // 새싹은 패널 맨 위 띠(112~160)에 앉고 글자는 그 아래 테두리 안쪽(첫 줄 윗선 ≈200)
+ txt(TH_HERO[THEME]+'를',W/2,248,56,'#ffe36e','#5a3a1a');txt('구해줘!',W/2,326,64,'#ffb25e','#5a3a1a'); // 새싹은 패널 맨 위 띠(112~160)에 앉고 글자는 그 아래 테두리 안쪽(첫 줄 윗선 ≈200)
  // 사슬 장식
  for(let i=0;i<5;i++){const px=60+i*105,py=452+Math.sin(T*3+i)*6;ball(i,px,py,1.2,false)}
  img('bee_sad',W/2,640+Math.sin(T*3)*6,230);txt('살려줘~',W/2+120,540,28,'#fff','#c0405a');
@@ -2780,6 +2789,47 @@ function grToastDraw(){const S_=S;if(!S_||S_.over||S_.tut||S_.bdToast===undefine
  x.fillStyle='#fff6e2';x.strokeStyle='#6cb4f0';x.lineWidth=3;x.beginPath();x.arc(px+38,y+h/2,25,0,7);x.fill();x.stroke();dexFit(b,px+38,y+h/2+1,40);
  txtL('단짝 효과!',px+76,y+27,22,'#ffe36e','#4a2a10');txtL(S_.bdToastTxt,px+76,y+53,fitSz(S_.bdToastTxt,22,w-96),'#fff6d8','#4a2a10');x.restore()}
 (function(){const d=draw;draw=function(){const r=d.apply(this,arguments);try{grToastDraw()}catch(e){}return r}})();
+// ==== file: src/theme.js ====
+// ==== theme.js — 3테마(벌·강아지·고양이): 허브 테마 칩 · 테마 고르기 화면 · 테마별 진행 요약 · 완주 메달 ====
+// 설계: 설계_3테마_2026-12-25.md. 벌로 시작 → 벌 전체 장을 깨면 강아지·고양이가 열린다(고르면 그 테마로 새로 시작, 진행·별·도감·성장은 테마마다 따로).
+// 테마를 바꾸면 localStorage cs_theme 만 저장하고 페이지를 다시 읽는다(모든 저장 값이 처음에 한 번 읽히므로 가장 안전).
+const TH_HERO=['윙윙이','멍멍이','냥냥이'],TH_CHIP=[336,44,28],TH_ICON=['🐝','🐶','🐱'],TH_COL=['#ffd23e','#ffb27a','#c9b2ff'];
+function thTotal(){let n=0;for(let m=1;m<=4;m++)n+=(NLV[m]|0);return n}
+function thRec(t){if(t===THEME)return REC; // 지금 테마는 메모리의 것, 다른 테마는 저장 값을 읽는다
+ try{const raw=(t?lsGet0('cs_rec_t'+t):lsGet0('cs_rec'));return raw?JSON.parse(raw):null}catch(e){return null}}
+function lsGet0(k){if(Object.prototype.hasOwnProperty.call(LSM,k))return LSM[k];try{return localStorage.getItem(k)}catch(e){return null}}
+function thDone(t){const r=thRec(t);if(!r||!r.cl)return 0;let n=0;for(let m=1;m<=4;m++){const L=(r.cl[m]||[]).filter(v=>v>=1&&v<=(NLV[m]|0));n+=new Set(L).size}return n}
+function thComplete(t){return thDone(t)>=thTotal()}
+function thOpen(t){return t===0||thComplete(0)||!!window.__thUnlock}
+function thChoose(t){if(t===THEME||!thOpen(t))return false;try{localStorage.setItem('cs_theme',String(t))}catch(e){return false}try{location.reload()}catch(e){}return true}
+function thCard(i){return [40,150+i*236,460,212]}
+function drawTheme(){screenBase('테마 고르기');
+ for(let t=0;t<3;t++){const c=thCard(t),open=thOpen(t),cur=t===THEME,n=thDone(t),tot=thTotal(),done=n>=tot,pr=pressIn(c[0],c[1],c[2],c[3])&&open&&!cur;
+  x.save();if(pr){x.translate(c[0]+c[2]/2,c[1]+c[3]/2);x.scale(.97,.97);x.translate(-c[0]-c[2]/2,-c[1]-c[3]/2)}
+  cardBg(c[0],c[1],c[2],c[3],26,open?'#fff6dd':'#d9ccb4',cur?'#e8902a':'#8a6a3a');
+  x.globalAlpha=open?1:.5;
+  const ok=ic('theme_'+t,c[0]+100,c[1]+106,150);if(!ok){x.fillStyle=TH_COL[t];x.beginPath();x.arc(c[0]+100,c[1]+106,64,0,7);x.fill();x.font='72px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText(TH_ICON[t],c[0]+100,c[1]+110)}
+  txtL(TH_NAME[t],c[0]+190,c[1]+62,40,'#6a3c10','#fff');
+  if(open){rr(c[0]+190,c[1]+104,236,26,13,'#e9dcc0');const f=Math.max(0,Math.min(1,n/tot));if(f>0)rr(c[0]+190,c[1]+104,Math.max(26,236*f),26,13,done?'#f2b21c':'#6cc04a');txt(n+' / '+tot,c[0]+308,c[1]+118,20,'#4a3020','#fff');
+   if(done){ic('cstar',c[0]+408,c[1]+48,52)}
+   if(cur)txt('지금 여기',c[0]+308,c[1]+160,24,'#e8902a','#fff');else txt('눌러서 시작',c[0]+308,c[1]+160,24,'#4a8a2a','#fff')}
+  else{ic('lock',c[0]+260,c[1]+112,64);txt('벌 '+thTotal()+'장을 다 깨면',c[0]+312,c[1]+170,22,'#6a4a2a','#fff')}
+  x.restore()}
+ txt('테마마다 진행·별·친구가 따로 저장돼요',W/2,HT-90,24,'#fff3d0','#4a3020')}
+function thPointer(px,py){if(hitBack(px,py,0)){play('kill_2',.16,1.7);goGames();return}
+ for(let t=0;t<3;t++){const c=thCard(t);if(rsHit(c,px,py)){if(t!==THEME&&thOpen(t)){play('hit_1',.2,1.3);thChoose(t)}return}}}
+const _thMP=metaPointer;metaPointer=function(px,py){if(state==='theme'){thPointer(px,py);return true}return _thMP(px,py)};
+const _thMS=metaScreen;metaScreen=function(){if(state==='theme'){drawTheme();return true}return _thMS()};
+function thChipDraw(){const c=TH_CHIP,pr=pressIn(c[0]-c[2],c[1]-c[2],c[2]*2,c[2]*2);x.save();x.translate(c[0],c[1]);if(pr)x.scale(.94,.94);
+ x.fillStyle=TH_COL[THEME];x.strokeStyle='#8a5a1a';x.lineWidth=4;x.beginPath();x.arc(0,0,c[2],0,7);x.fill();x.stroke();
+ if(!ic('theme_'+THEME,0,0,c[2]*1.6)){x.font='34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText(TH_ICON[THEME],0,3)}
+ if(THEME===0&&thComplete(0)&&!thSeen()){x.fillStyle='#ff4a4a';x.beginPath();x.arc(c[2]-4,-c[2]+4,9,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke()} // 벌을 다 깼는데 아직 테마 화면을 안 봤으면 빨간 점
+ x.restore()}
+function thSeen(){return lsGet0('cs_thseen')==='1'}
+const _thDH=drawHub;drawHub=function(){_thDH();if(!(flowRev&&flowRev.end===null)&&!cfgOpen)thChipDraw()};
+const _thHP=hubPointer;hubPointer=function(px,py){const c=TH_CHIP;if(!(flowRev&&flowRev.end===null)&&Math.hypot(px-c[0],py-c[1])<=c[2]+10){play('kill_2',.2,1.5);try{localStorage.setItem('cs_thseen','1')}catch(e){}state='theme';press=null;return}_thHP(px,py)};
+
+if(THEME){GAME_NM[1]=TH_HERO[THEME]+'를 구해줘';GAME_NM[2]=TH_HERO[THEME]+' 대포';GAME_DESC[2][1]=TH_HERO[THEME]+'를 지켜요'}
 // ==== file: src/playlog.js ====
 // ==== playlog.js — 플레이 기록(WW-LOG v1): 기기 안에만 쌓고, 테스터가 «복사» 해서 보낸다. 서버·외부 호출 없음 ====
 // 소유: 공용. core.js 와의 접점은 4곳뿐 — pointer() 맨 앞 `if(plOpen){plPointer..}`, cfgPointer 의 기록 아이콘, drawCfg 끝 plCfgIcon(), tick() 맨 앞 plTick(dt), metaDraw 의 plDraw().
@@ -2950,7 +3000,7 @@ metaInit();rwInit();try{plInit();msInit();stInit()}catch(e){} // 플레이 기�
 const FRAME_CAP=.25,SUB_MAX=.05;function frameStep(rd){rd=Math.max(0,Math.min(FRAME_CAP,rd));const n=Math.max(1,Math.ceil(rd/SUB_MAX-1e-9)),h=rd/n;for(let i=0;i<n;i++)tick(h)}
 let last=performance.now();(function loop(t){requestAnimationFrame(loop);try{if(state==='md'){last=t;return}if(!window.__manual){frameStep((t-last)/1000);last=t;draw()}else last=t}catch(e){last=t;if(window.__dbg)console.error('loop',e)}})(last);
 document.addEventListener('visibilitychange',()=>{last=performance.now();try{if(document.hidden){AMB.pause();appPause()}else{inputReset();try{if(waCtx&&waCtx.resume)waCtx.resume()}catch(e){}if(ambEver&&state!=='md'){bgmPlayOn=false;amb()}}}catch(e){}}); // 숨김: 배경음 멈춤+놀이 중이면 일시정지(설정 창). 복귀: 눌린 입력 정리 후 배경음 한 번만 다시(amb 가 중복 재생을 막는다·거부되면 다음 입력 때 재시도)
-window.__dbg={
+window.__dbg={get THEME(){return THEME},thDone,thTotal,thOpen,thComplete,thCard,thArt,TK,TH_HAVE,get state_(){return state},
  frameStep,FRAME_CAP,SUB_MAX,SFX_TRIM,SFX_JIT,SFX_GAP,SFX_MAXC,DUCK,POOL,bgmVol,ambVol,wantBgm,wantAmb,duckStep,get duckF(){return duckF},get BGM(){return BGM},get AMB(){return AMB},get muted(){return muted},
  // 소리 디테일패스22(S1~S5·S7)
  SND_SET,MIX,DUCK_EV,chainRate,chainVol,sfxPlan,sfxFile,SFX_AUD_MAX,SFXV,bgmFile,WABgm,tenseStep,BGMS,get bgmKey(){return bgmKey},get m1Tense(){return m1Tense},get BGM_FILE(){return BGM_FILE},set BGM_FILE(v){BGM_FILE=v},get BGM_WA(){return BGM_WA},set BGM_WA(v){BGM_WA=!!v},amb,ambSync,
